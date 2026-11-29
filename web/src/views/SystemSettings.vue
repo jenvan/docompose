@@ -32,6 +32,9 @@ const notice = ref('')
 const pushing = ref(false)
 const caddyBusy = ref(false)
 const password = reactive({ old_password: '', new_password: '' })
+const upgradeCommand = `# 在包含 compose.yaml 的部署目录执行
+docker compose build --pull docompose
+docker compose up -d --no-deps docompose`
 
 async function load() {
   try {
@@ -68,6 +71,15 @@ async function caddyAction(action: 'start' | 'stop') {
     error.value = (err as Error).message
   } finally {
     caddyBusy.value = false
+  }
+}
+
+async function copyUpgradeCommand() {
+  try {
+    await navigator.clipboard.writeText(upgradeCommand)
+    notice.value = '升级命令已复制'
+  } catch {
+    error.value = '浏览器不允许访问剪贴板，请手动复制命令'
   }
 }
 
@@ -163,5 +175,20 @@ onMounted(load)
         </ul>
       </section>
     </div>
+
+    <section class="card mt-5 p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-medium text-white">软件升级</h2>
+          <p class="mt-2 text-xs leading-5 text-zinc-500">升级由宿主机执行，面板不替换自身容器。当前版本：<span class="font-mono text-zinc-300">{{ info?.version || '—' }}</span>。</p>
+        </div>
+        <span class="chip">外部执行</span>
+      </div>
+      <pre class="mt-4 overflow-auto rounded-lg border border-edge bg-black/30 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[10px] leading-5 text-zinc-500">当前 compose 使用本地构建；如果已改为 GHCR 镜像，可将前两行替换为 <code class="font-mono">docker compose pull docompose</code>。面板内自升级（B-lite）已列入二期。</p>
+        <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyUpgradeCommand">复制命令</button>
+      </div>
+    </section>
   </div>
 </template>

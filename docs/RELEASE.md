@@ -47,6 +47,27 @@ CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w -X mai
 docker build --build-arg VERSION=dev-local -t docompose:dev .
 ```
 
+## 系统自身升级
+
+当前使用外部 Compose 升级（A 方案），不在面板内替换自身容器：
+
+```bash
+cd /path/to/docompose   # 包含 compose.yaml 的目录
+docker compose build --pull docompose
+docker compose up -d --no-deps docompose
+```
+
+如果部署改为拉取 GHCR 镜像，可把前两行替换为：
+
+```bash
+docker compose pull docompose
+docker compose up -d --no-deps docompose
+```
+
+面板的“系统设置 → 软件升级”提供相同命令和复制按钮。
+
+面板内自升级（helper 容器、目标 tag、SQLite 备份、健康检查和失败回滚）列为二期 **P2-23 / B-lite**；当前不做，避免自身容器替换和数据库迁移失败风险。
+
 ## 发布流程
 
 ```bash

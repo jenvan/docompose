@@ -14,6 +14,7 @@
 | P2-10 | 站点反代增强 | 中高 | 多 upstream/负载均衡、Basic Auth、IP 过滤、Forward Auth、自定义 headers、站点级 access log |
 | P2-12 | Stack 依赖与健康编排 | 中高 | Needs/Needed by、部署前按依赖顺序启动、等待关键 service healthy |
 | P2-12a | 环境变量表格编辑 | 中 | 当前 `.env` 文本编辑；表格化、Used by、按 key 脱敏 |
+| P2-23 | 系统自身升级 B-lite | 中高 | helper 容器替换自身镜像；只换镜像不改 compose，升级前备份 SQLite，健康检查失败回滚，限制可信镜像仓库；A 方案为外部 compose 升级保底 |
 
 ## B. 安全/部署加固
 

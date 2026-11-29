@@ -108,6 +108,7 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 | — | 站点多 upstream/负载均衡、Basic Auth、IP 过滤、Forward Auth、自定义 headers、access log |
 | — | Stack 依赖编排、健康检查编排、环境变量表格 |
 | — | service 级 restart/scale/rolling update（P2-11 暂缓，不纳入二期承诺） |
+| 23 | 系统自身升级 B-lite（helper、备份/回滚、可信镜像仓库） |
 
 > wildcard 只匹配一个 DNS label：`*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`；精确站点优先于 wildcard。
 >
