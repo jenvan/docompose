@@ -53,7 +53,7 @@ docker build --build-arg VERSION=dev-local -t docompose:dev .
 
 ```bash
 cd /path/to/docompose   # 包含 compose.yaml 的目录
-docker compose build --pull docompose
+DOCOMPOSE_VERSION=v0.1.0 docker compose build --pull docompose
 docker compose up -d --no-deps docompose
 ```
 

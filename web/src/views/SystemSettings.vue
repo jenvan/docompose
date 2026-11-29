@@ -33,7 +33,8 @@ const pushing = ref(false)
 const caddyBusy = ref(false)
 const password = reactive({ old_password: '', new_password: '' })
 const upgradeCommand = `# 在包含 compose.yaml 的部署目录执行
-docker compose build --pull docompose
+# 将 v0.1.1 替换为目标版本
+DOCOMPOSE_VERSION=v0.1.1 docker compose build --pull docompose
 docker compose up -d --no-deps docompose`
 
 async function load() {
@@ -186,7 +187,7 @@ onMounted(load)
       </div>
       <pre class="mt-4 overflow-auto rounded-lg border border-edge bg-black/30 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p class="text-[10px] leading-5 text-zinc-500">当前 compose 使用本地构建；如果已改为 GHCR 镜像，可将前两行替换为 <code class="font-mono">docker compose pull docompose</code>。面板内自升级（B-lite）已列入二期。</p>
+        <p class="text-[10px] leading-5 text-zinc-500">当前 compose 使用本地构建；也可以在 <code class="font-mono">.env</code> 中设置 <code class="font-mono">DOCOMPOSE_VERSION</code>。如果已改为 GHCR 镜像，可将前两行替换为 <code class="font-mono">docker compose pull docompose</code>。面板内自升级（B-lite）已列入二期。</p>
         <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyUpgradeCommand">复制命令</button>
       </div>
     </section>
