@@ -48,7 +48,7 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 - Docker Socket 挂载意味着 Docompose 容器拥有管理宿主机容器的能力。MVP 接受这一信任边界；**二期引入 Socket Proxy**（白名单 API 端点）收敛权限。
 - Docompose 管理端口默认不直接暴露公网；管理面经 Caddy 系统路由 + HTTPS 访问。保留 `127.0.0.1:8080` 作为 SSH 隧道/VPN 的 break-glass 入口。
 - Caddy Admin API 只通过共享 Unix socket 暴露，不监听 TCP 2019。
-- Docompose 首次启动必须提供管理员账号/密码；密码只用于初始化，服务端只存 Argon2id 哈希。
+- Docompose 首次启动创建管理员账号；密码可由环境变量指定，缺失时随机生成并只打印一次；服务端只存 Argon2id 哈希。
 
 ### 2.3 二期：Socket Proxy
 
@@ -117,7 +117,7 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 
 ### 4.3 明确不做
 
-Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系统、镜像更新检测、RBAC/SSO/2FA、Docker Swarm、告警生命周期管理、**MVP 内镜像构建**、**用户自助注册/密码找回**。
+Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系统、镜像更新检测、RBAC/SSO、Docker Swarm、告警生命周期管理、**MVP 内镜像构建**、**用户自助注册/密码找回**。
 
 ---
 
@@ -128,7 +128,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 - 配置按以下优先级生效：**后台业务配置 > 进程环境变量 > 根 `.env`（只补充未设置的进程变量） > 根 `config.yaml` > `config.default.yaml` > 代码默认值**。
 - 后台业务配置只允许显式 allowlist 键（MVP 为告警 Webhook 设置）；站点、Token、部署记录是领域数据，不按配置优先级合并。
 - HTTP 监听地址、SQLite 路径、`APP_SECRET_KEY`、data 目录、stacks 根目录、Caddy Admin endpoint、`DOCKER_HOST`、管理员初始账号/密码等启动基础设施**不参与后台覆盖**；管理面系统路由以 `DOCOMPOSE_PANEL_HOST` / `caddy.panel_host` 为启动默认值，允许 admin 在系统设置中覆盖。
-- `APP_SECRET_KEY` 只从环境变量或 secret file 读取，用于 Webhook 凭证加密；会话使用随机 token + 服务端哈希；不得写入配置文件、数据库、日志或前端。
+- `APP_SECRET_KEY` 从环境变量、secret file 或显式 `DOCOMPOSE_AUTO_SECRET=true` 自动生成，用于 Webhook 凭证、TOTP 等加密；会话使用随机 token + 服务端哈希；不得写入配置文件、数据库、日志或前端。
 - 领域数据使用 SQLite；Compose/`.env` 文件仍为 Stack 的真实来源。
 
 ### 5.2 FR-01 Stack 与 Adopt
