@@ -62,7 +62,7 @@ Kiri 的镜像拉取需要网络；如果 Docker Hub 不可达，可在 Kiri Set
 
 ## CI 与发布
 
-GitHub Actions 构建 linux amd64/arm64 二进制、`.sha256` 和多架构 GHCR 镜像；`v*` tag 自动创建 GitHub Release。
+GitHub Actions 构建 macOS arm64、Linux amd64 两个二进制、`.sha256` 和 Linux amd64/arm64 多架构 GHCR 镜像；`v*` tag 自动创建 GitHub Release。
 
 - workflow：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - 详细说明：[构建与发布](docs/RELEASE.md)

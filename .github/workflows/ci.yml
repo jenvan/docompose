@@ -42,15 +42,21 @@ jobs:
         run: go vet ./...
 
   binaries:
-    name: Binary ${{ matrix.arch }}
+    name: Binary ${{ matrix.goos }}-${{ matrix.goarch }}
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: amd64
-          - arch: arm64
+          - goos: darwin
+            goarch: arm64
+            runner: macos-14
+            cgo: "1"
+          - goos: linux
+            goarch: amd64
+            runner: ubuntu-latest
+            cgo: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -80,19 +86,19 @@ jobs:
           fi
       - name: Build CGO-free binary
         env:
-          GOOS: linux
-          GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.cgo }}
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w -X main.version=${{ steps.version.outputs.value }}" -o "dist/docompose-linux-${{ matrix.arch }}" ./cmd/docompose
-          (cd dist && sha256sum "docompose-linux-${{ matrix.arch }}" > "docompose-linux-${{ matrix.arch }}.sha256")
+          go build -trimpath -ldflags="-s -w -X main.version=${{ steps.version.outputs.value }}" -o "dist/docompose-${{ matrix.goos }}-${{ matrix.goarch }}" ./cmd/docompose
+          (cd dist && shasum -a 256 "docompose-${{ matrix.goos }}-${{ matrix.goarch }}" | awk '{print $1 "  " $2}' > "docompose-${{ matrix.goos }}-${{ matrix.goarch }}.sha256")
       - uses: actions/upload-artifact@v4
         with:
-          name: docompose-linux-${{ matrix.arch }}
+          name: docompose-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
-            dist/docompose-linux-${{ matrix.arch }}
-            dist/docompose-linux-${{ matrix.arch }}.sha256
+            dist/docompose-${{ matrix.goos }}-${{ matrix.goarch }}
+            dist/docompose-${{ matrix.goos }}-${{ matrix.goarch }}.sha256
           if-no-files-found: error
 
   image:

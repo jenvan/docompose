@@ -6,7 +6,7 @@
 
 ### Added
 
-- 新增 GitHub Actions workflow：PR/主线测试与 vet、前端构建、linux amd64/arm64 二进制及 sha256、GHCR 双架构容器镜像；`v*` tag 自动创建 GitHub Release。
+- 新增 GitHub Actions workflow：PR/主线测试与 vet、前端构建、macOS arm64/Linux amd64 二进制及 sha256、GHCR 多架构容器镜像；`v*` tag 自动创建 GitHub Release。
 - 新增 [构建与发布](RELEASE.md) 文档；README 增加 CI/发布入口。
 - 按 service 填 tag 部署：`tags` 只传 tag，后端从 compose 当前 image 推导 repository；每个 service 独立，支持同镜像不同 tag；按钮移到概览每个 service 行。
 - Stack 编排页：合并 Compose/.env，左侧文件列表（含 config.yaml 等），右侧切换编辑；文件 API 支持列表/读取/保存，compose/env 保存仍生成修订。

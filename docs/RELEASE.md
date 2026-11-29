@@ -13,16 +13,16 @@ GitHub Actions workflow：[`.github/workflows/ci.yml`](../.github/workflows/ci.y
 
 ## 构建产物
 
-- `docompose-linux-amd64`
-- `docompose-linux-arm64`
+- `docompose-darwin-arm64`（macOS Apple Silicon，macOS runner 原生/CGO 构建）
+- `docompose-linux-amd64`（Linux x86_64，CGO-free）
 - 每个二进制附 `.sha256`
 - 容器镜像：`ghcr.io/<owner>/<repo>`
 
 镜像支持：
 
 ```text
-linux/amd64
-linux/arm64
+linux/amd64   # Linux x86_64 服务器
+linux/arm64   # macOS Apple Silicon 上的 Docker Desktop
 ```
 
 版本通过 Go ldflags 写入 `main.version`；tag 为 tag 名，分支为 `dev-<sha7>`。
@@ -42,6 +42,8 @@ GHCR 包默认跟随仓库可见性；如需要公开镜像，在 GitHub Package
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=dev-local" -o /tmp/docompose-linux-amd64 ./cmd/docompose
+# macOS arm64 需要在 macOS 上构建（Compose 依赖包含 fsevents CGO 包）
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=dev-local" -o /tmp/docompose-darwin-arm64 ./cmd/docompose
 docker build --build-arg VERSION=dev-local -t docompose:dev .
 ```
 
@@ -52,4 +54,4 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-workflow 会生成双架构二进制、双架构镜像和 GitHub Release。
+workflow 会生成 macOS arm64/Linux amd64 两个二进制、Linux amd64/arm64 双架构镜像和 GitHub Release。

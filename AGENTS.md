@@ -252,7 +252,7 @@ docker compose up -d --build
 - 集成测试（Docker 可用时）覆盖：Compose SDK `Up/Down/Ps`、容器路径一致性（bind mount/build context）、Caddy 动态接入 Stack 网络 + Unix socket `/load` 与失败回滚、站点 CRUD 后面板路由仍可访问、管理员登录/改密/会话失效、概览 API 与默认路由、Stacks/Sites 排序持久化、站点主域名/别名列表与域名唯一性、未匹配 HTTP 404、手动证书上传/覆盖域名/删除后回退自动 HTTPS、SSE 日志合并重连、终端 exec、Stack `.env` 权限 `0600`。
 - 集成测试使用临时目录和唯一 project 前缀，结束后清理容器/网络/卷；不得连接生产 Docker，不得写真实 `stacks/`、`data/`。
 - 前端构建 `pnpm --dir web build` 与 `vue-tsc --noEmit`（若配置）必须通过；CI 在 Linux 上跑 Go test + 前端 build。
-- GitHub Actions 见 `.github/workflows/ci.yml`：PR/主线测试、linux amd64/arm64 二进制、双架构 GHCR 镜像；`v*` tag 创建 Release。
+- GitHub Actions 见 `.github/workflows/ci.yml`：PR/主线测试、macOS arm64/Linux amd64 二进制、Linux amd64/arm64 多架构 GHCR 镜像；`v*` tag 创建 Release。
 
 ## 9. 代码规范
 
