@@ -51,7 +51,7 @@ jobs:
         include:
           - goos: darwin
             goarch: arm64
-            runner: macos-14
+            runner: macos-15
             cgo: "1"
           - goos: linux
             goarch: amd64
