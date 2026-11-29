@@ -26,6 +26,17 @@ Token 角色：
 
 Token 创建时只返回一次明文；服务端只保存 SHA-256 哈希。Token 支持 `expires_at` 和 `stack_scope`（Stack 名数组，空数组表示不限制）。
 
+### TOTP 二次验证
+
+```bash
+curl -fsS "$BASE/auth/totp" -H "Authorization: Bearer $TOKEN"
+curl -fsS -X POST "$BASE/auth/totp/setup" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"password":"current"}'
+curl -fsS -X POST "$BASE/auth/totp/enable" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"code":"123456"}'
+curl -fsS -X POST "$BASE/auth/totp/disable" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"password":"current","code":"123456"}'
+```
+
+`setup` 返回 `otpauth_uri`、`secret` 和 `qr_png_base64`。登录时如果已启用 TOTP，密码正确但缺少验证码会返回 `{"totp_required":true}`；再次提交同一登录请求并带 `totp_code`。没有恢复码；丢失设备时在 `.env` 设置 `DOCOMPOSE_ADMIN_RESET=1` 后重启，可用 `DOCOMPOSE_ADMIN_PASSWORD` 同时重置密码。
+
 ## 2. Token 生命周期
 
 ### 创建

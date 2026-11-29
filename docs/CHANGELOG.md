@@ -2,6 +2,15 @@
 
 本项目的重要变更记录在此文件；新条目置顶，格式参考 Keep a Changelog。
 
+## 2026-11-30
+
+### Added
+
+- 新增 TOTP 二次验证：扫码绑定、登录追加 6 位验证码、设置页停用；无恢复码；`DOCOMPOSE_ADMIN_RESET=1` 重启可清除 TOTP/撤销会话，并可同时设置新密码。
+- 系统设置可绑定/切换管理域名：DNS 与站点冲突校验、Caddy 重推、失败恢复旧值，`127.0.0.1:8080` 兜底。
+- 新增 `compose.standalone.yaml` 零配置体验：发布镜像 `latest`、相对 data/stacks/caddy 目录、自动持久 secret、首次随机管理员密码仅打印一次。
+- `.env.example` 增加 `DOCOMPOSE_AUTO_SECRET`、`DOCOMPOSE_ADMIN_RESET` 和 `DOCOMPOSE_VERSION` 说明。
+
 ## 2026-11-29
 
 ### Changed

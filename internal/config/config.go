@@ -1,8 +1,10 @@
 package config
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -59,6 +61,7 @@ type Runtime struct {
 	AppSecretKey   string
 	AdminUsername  string
 	AdminPassword  string
+	AdminReset     bool
 	SessionTTL     time.Duration
 	ConfigPath     string
 	WorkingDir     string
@@ -118,9 +121,30 @@ func Load(configPath string) (*Runtime, error) {
 			rt.AppSecretKey = strings.TrimSpace(string(b))
 		}
 	}
-	if len(rt.AppSecretKey) < 32 {
-		return nil, errors.New("APP_SECRET_KEY must be set to at least 32 bytes")
+	if rt.AppSecretKey == "" && strings.EqualFold(strings.TrimSpace(os.Getenv("DOCOMPOSE_AUTO_SECRET")), "true") {
+		secretPath := filepath.Join(cfg.Data.Dir, ".app_secret")
+		if b, err := os.ReadFile(secretPath); err == nil {
+			rt.AppSecretKey = strings.TrimSpace(string(b))
+		} else if errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(cfg.Data.Dir, 0o700); err != nil {
+				return nil, fmt.Errorf("create data dir: %w", err)
+			}
+			raw := make([]byte, 48)
+			if _, err := rand.Read(raw); err != nil {
+				return nil, err
+			}
+			rt.AppSecretKey = base64.RawStdEncoding.EncodeToString(raw)
+			if err := os.WriteFile(secretPath, []byte(rt.AppSecretKey), 0o600); err != nil {
+				return nil, fmt.Errorf("write generated secret: %w", err)
+			}
+		} else {
+			return nil, fmt.Errorf("read generated secret: %w", err)
+		}
 	}
+	if len(rt.AppSecretKey) < 32 {
+		return nil, errors.New("APP_SECRET_KEY must be set to at least 32 bytes (or set DOCOMPOSE_AUTO_SECRET=true)")
+	}
+	rt.AdminReset = strings.EqualFold(strings.TrimSpace(os.Getenv("DOCOMPOSE_ADMIN_RESET")), "true")
 	rt.SecretKey = sha256.Sum256([]byte(rt.AppSecretKey))
 	rt.AdminUsername = strings.TrimSpace(os.Getenv("DOCOMPOSE_ADMIN_USERNAME"))
 	if rt.AdminUsername == "" {

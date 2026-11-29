@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -17,6 +18,7 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
+	"docompose/internal/secret"
 	"docompose/internal/store"
 )
 
@@ -26,6 +28,8 @@ var ErrUnauthorized = errors.New("unauthorized")
 var ErrForbidden = errors.New("forbidden")
 var ErrInvalidCredentials = errors.New("invalid credentials")
 var ErrRateLimited = errors.New("too many login attempts")
+var ErrTOTPRequired = errors.New("totp required")
+var ErrInvalidTOTP = errors.New("invalid totp code")
 
 type User struct {
 	ID         int64    `json:"id"`
@@ -42,6 +46,7 @@ type Service struct {
 	Store        *store.Store
 	SecureCookie bool
 	SessionTTL   time.Duration
+	SecretKey    [32]byte
 	loginMu      sync.Mutex
 	loginFails   map[string]loginFail
 }
@@ -117,6 +122,10 @@ func TokenPrefix(token string) string {
 }
 
 func (s *Service) Login(w http.ResponseWriter, r *http.Request, username, password string) (*User, error) {
+	return s.LoginWithTOTP(w, r, username, password, "")
+}
+
+func (s *Service) LoginWithTOTP(w http.ResponseWriter, r *http.Request, username, password, totpCode string) (*User, error) {
 	if s.blocked(clientIP(r)) {
 		return nil, ErrRateLimited
 	}
@@ -124,6 +133,19 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request, username, passwo
 	if err != nil || !VerifyPassword(u.PasswordHash, password) {
 		s.recordFailure(clientIP(r))
 		return nil, ErrInvalidCredentials
+	}
+	if u.TOTPEnabled {
+		if strings.TrimSpace(totpCode) == "" {
+			return nil, ErrTOTPRequired
+		}
+		plain, err := secret.Decrypt(s.SecretKey, u.TOTPSecretEnc)
+		if err != nil {
+			return nil, ErrInvalidTOTP
+		}
+		if !VerifyTOTP(plain, totpCode) {
+			s.recordFailure(clientIP(r))
+			return nil, ErrInvalidTOTP
+		}
 	}
 	s.clearFailures(clientIP(r))
 	token, err := NewToken(32)
@@ -151,6 +173,54 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request, username, passwo
 	})
 	_ = s.Store.TouchAdminLogin(r.Context(), u.ID)
 	return &User{ID: u.ID, Username: u.Username, Role: "admin", CSRF: csrf, SessionID: sessionID}, nil
+}
+
+func (s *Service) BeginTOTP(ctx context.Context, userID int64, password string) (string, string, error) {
+	u, err := s.Store.GetAdminByID(ctx, userID)
+	if err != nil || !VerifyPassword(u.PasswordHash, password) {
+		return "", "", ErrInvalidCredentials
+	}
+	plain, err := GenerateTOTPSecret()
+	if err != nil {
+		return "", "", err
+	}
+	enc, err := secret.Encrypt(s.SecretKey, plain)
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.Store.SetAdminTOTP(ctx, userID, enc, false); err != nil {
+		return "", "", err
+	}
+	return plain, TOTPURI(plain, u.Username), nil
+}
+
+func (s *Service) EnableTOTP(ctx context.Context, userID, keepSessionID int64, code string) error {
+	u, err := s.Store.GetAdminByID(ctx, userID)
+	if err != nil || u.TOTPSecretEnc == "" {
+		return ErrInvalidTOTP
+	}
+	plain, err := secret.Decrypt(s.SecretKey, u.TOTPSecretEnc)
+	if err != nil || !VerifyTOTP(plain, code) {
+		return ErrInvalidTOTP
+	}
+	if err := s.Store.SetAdminTOTP(ctx, userID, u.TOTPSecretEnc, true); err != nil {
+		return err
+	}
+	return s.Store.RevokeOtherSessions(ctx, userID, keepSessionID)
+}
+
+func (s *Service) DisableTOTP(ctx context.Context, userID int64, password, code string) error {
+	u, err := s.Store.GetAdminByID(ctx, userID)
+	if err != nil || !VerifyPassword(u.PasswordHash, password) {
+		return ErrInvalidCredentials
+	}
+	if u.TOTPEnabled {
+		plain, err := secret.Decrypt(s.SecretKey, u.TOTPSecretEnc)
+		if err != nil || !VerifyTOTP(plain, code) {
+			return ErrInvalidTOTP
+		}
+	}
+	return s.Store.ClearAdminTOTP(ctx, userID)
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request, user *User) {

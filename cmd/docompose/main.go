@@ -96,8 +96,16 @@ func run() error {
 		logger.Warn("marked interrupted deployments as failed", "count", n)
 	}
 
-	authSvc := &auth.Service{Store: st, SecureCookie: cfg.HTTP.SecureCookie, SessionTTL: cfg.SessionTTL}
+	if host, ok, err := st.GetSetting(context.Background(), "panel_host"); err != nil {
+		return err
+	} else if ok {
+		cfg.Caddy.PanelHost = host
+	}
+	authSvc := &auth.Service{Store: st, SecureCookie: cfg.HTTP.SecureCookie, SessionTTL: cfg.SessionTTL, SecretKey: cfg.SecretKey}
 	if err := seedAdmin(cfg, st, logger); err != nil {
+		return err
+	}
+	if err := resetAdminIfRequested(cfg, st, logger); err != nil {
 		return err
 	}
 
@@ -214,8 +222,14 @@ func seedAdmin(cfg *config.Runtime, st *store.Store, logger *slog.Logger) error 
 		}
 		return nil
 	}
+	generated := false
 	if cfg.AdminPassword == "" {
-		return errors.New("first boot requires DOCOMPOSE_ADMIN_PASSWORD")
+		pw, err := auth.NewToken(18)
+		if err != nil {
+			return err
+		}
+		cfg.AdminPassword = pw
+		generated = true
 	}
 	hash, err := auth.HashPassword(cfg.AdminPassword)
 	if err != nil {
@@ -225,7 +239,44 @@ func seedAdmin(cfg *config.Runtime, st *store.Store, logger *slog.Logger) error 
 	if err != nil {
 		return fmt.Errorf("create admin: %w", err)
 	}
-	logger.Info("admin initialized", "username", u.Username)
+	if generated {
+		logger.Warn("admin initialized with generated password; change it after login", "username", u.Username, "password", cfg.AdminPassword)
+	} else {
+		logger.Info("admin initialized", "username", u.Username)
+	}
+	return nil
+}
+
+func resetAdminIfRequested(cfg *config.Runtime, st *store.Store, logger *slog.Logger) error {
+	if !cfg.AdminReset {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	n, err := st.CountAdmins(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	admin, err := st.GetAdminByUsername(ctx, cfg.AdminUsername)
+	if err != nil {
+		return nil
+	}
+	if cfg.AdminPassword != "" {
+		hash, err := auth.HashPassword(cfg.AdminPassword)
+		if err != nil {
+			return err
+		}
+		if err := st.UpdateAdminPassword(ctx, admin.ID, hash); err != nil {
+			return err
+		}
+	}
+	if err := st.ClearAdminTOTP(ctx, admin.ID); err != nil {
+		return err
+	}
+	if err := st.RevokeAllSessions(ctx, admin.ID); err != nil {
+		return err
+	}
+	logger.Warn("admin reset applied: TOTP cleared and sessions revoked; remove DOCOMPOSE_ADMIN_RESET from .env", "username", admin.Username, "password_changed", cfg.AdminPassword != "")
 	return nil
 }
 

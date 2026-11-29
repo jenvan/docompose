@@ -86,3 +86,34 @@ func TestLoadStrictUnknownKey(t *testing.T) {
 		t.Fatal("expected unknown key rejection")
 	}
 }
+
+func TestLoadAutoGeneratesPersistentSecret(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APP_SECRET_KEY", "")
+	t.Setenv("DOCOMPOSE_AUTO_SECRET", "true")
+	t.Setenv("DOCOMPOSE_DATA_DIR", filepath.Join(dir, "data"))
+	t.Setenv("DOCOMPOSE_STACKS_ROOT", filepath.Join(dir, "stacks"))
+	t.Setenv("DOCOMPOSE_CERTS_DIR", filepath.Join(dir, "certs"))
+	t.Setenv("CADDY_ADMIN_SOCKET", filepath.Join(dir, "caddy.sock"))
+	first, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.AppSecretKey) < 32 {
+		t.Fatal("secret not generated")
+	}
+	info, err := os.Stat(filepath.Join(dir, "data", ".app_secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode=%o", info.Mode().Perm())
+	}
+	second, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.AppSecretKey != second.AppSecretKey {
+		t.Fatal("secret changed across loads")
+	}
+}

@@ -20,6 +20,18 @@ func (m *Manager) Push(ctx context.Context) error {
 	return m.push(ctx, 0)
 }
 
+func (m *Manager) SetPanelHost(host string) {
+	m.mu.Lock()
+	m.Builder.PanelHost = host
+	m.mu.Unlock()
+}
+
+func (m *Manager) PanelHost() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Builder.PanelHost
+}
+
 func (m *Manager) PushExcluding(ctx context.Context, certID int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

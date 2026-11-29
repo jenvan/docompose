@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ import (
 	"docompose/internal/terminal"
 
 	"github.com/gorilla/websocket"
+	"github.com/skip2/go-qrcode"
 )
 
 type Server struct {
@@ -72,6 +74,10 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("GET /api/v1/auth/session", s.requireAuth(http.HandlerFunc(s.handleSession)))
 	root.Handle("POST /api/v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
 	root.Handle("POST /api/v1/auth/password", s.requireAuth(http.HandlerFunc(s.handlePassword)))
+	root.Handle("GET /api/v1/auth/totp", s.requireAuth(http.HandlerFunc(s.handleTOTPStatus)))
+	root.Handle("POST /api/v1/auth/totp/setup", s.requireAuth(http.HandlerFunc(s.handleTOTPSetup)))
+	root.Handle("POST /api/v1/auth/totp/enable", s.requireAuth(http.HandlerFunc(s.handleTOTPEnable)))
+	root.Handle("POST /api/v1/auth/totp/disable", s.requireAuth(http.HandlerFunc(s.handleTOTPDisable)))
 
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /api/v1/dashboard", s.handleDashboard)
@@ -128,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("POST /api/v1/system/caddy/push", s.handleCaddyPush)
 	protected.HandleFunc("POST /api/v1/system/caddy/start", s.handleCaddyStart)
 	protected.HandleFunc("POST /api/v1/system/caddy/stop", s.handleCaddyStop)
+	protected.HandleFunc("PUT /api/v1/system/panel-host", s.handlePanelHost)
 	root.Handle("/api/v1/", s.requireAuth(protected))
 	root.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
@@ -257,17 +264,23 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
 	}
-	user, err := s.Auth.Login(w, r, strings.TrimSpace(in.Username), in.Password)
+	user, err := s.Auth.LoginWithTOTP(w, r, strings.TrimSpace(in.Username), in.Password, in.TOTPCode)
 	if err != nil {
-		if errors.Is(err, auth.ErrRateLimited) {
+		switch {
+		case errors.Is(err, auth.ErrRateLimited):
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts, try again later")
-			return
+		case errors.Is(err, auth.ErrTOTPRequired):
+			writeJSON(w, http.StatusOK, map[string]any{"totp_required": true})
+		case errors.Is(err, auth.ErrInvalidTOTP):
+			writeError(w, http.StatusUnauthorized, "invalid_totp", "invalid TOTP code")
+		default:
+			writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
 		}
-		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": user, "csrf_token": user.CSRF})
@@ -300,6 +313,76 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleTOTPStatus(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	admin, err := s.Store.GetAdminByID(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "totp_status_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": admin.TOTPEnabled})
+}
+
+func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var in struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	secret, uri, err := s.Auth.BeginTOTP(r.Context(), u.ID, in.Password)
+	if err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			writeError(w, http.StatusBadRequest, "invalid_password", "password is incorrect")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "totp_setup_failed", err.Error())
+		return
+	}
+	png, err := qrcode.Encode(uri, qrcode.Medium, 240)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "totp_qr_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"secret": secret, "otpauth_uri": uri, "qr_png_base64": base64.StdEncoding.EncodeToString(png)})
+}
+
+func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if err := s.Auth.EnableTOTP(r.Context(), u.ID, u.SessionID, strings.TrimSpace(in.Code)); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_totp", "invalid TOTP code")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
+}
+
+func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var in struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if err := s.Auth.DisableTOTP(r.Context(), u.ID, in.Password, strings.TrimSpace(in.Code)); err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			writeError(w, http.StatusBadRequest, "invalid_password", "password is incorrect")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "invalid_totp", "invalid TOTP code")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -394,7 +477,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":               Version,
 		"uptime_seconds":        int(time.Since(s.Start).Seconds()),
-		"panel_host":            s.Config.Caddy.PanelHost,
+		"panel_host":            s.Caddy.PanelHost(),
 		"panel_upstream":        s.Config.Caddy.PanelUpstream,
 		"caddy_socket":          s.Config.Caddy.AdminSocket,
 		"caddy_status":          caddyStatus,
@@ -557,6 +640,85 @@ func (s *Server) handleCaddyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": json.RawMessage(cfg)})
+}
+
+func validPanelHost(host string) bool {
+	if host == "" || len(host) > 253 || net.ParseIP(host) != nil {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s *Server) handlePanelHost(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var in struct {
+		Host string `json:"host"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	host := strings.ToLower(strings.TrimSpace(in.Host))
+	if host != "" && !validPanelHost(host) {
+		writeError(w, http.StatusBadRequest, "invalid_panel_host", "invalid panel host")
+		return
+	}
+	if host != "" {
+		lookupCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		_, lookupErr := net.DefaultResolver.LookupHost(lookupCtx, host)
+		cancel()
+		if lookupErr != nil {
+			writeError(w, http.StatusBadRequest, "panel_dns_failed", "panel host does not resolve")
+			return
+		}
+		sites, _ := s.Store.ListSites(r.Context())
+		for _, site := range sites {
+			for _, domain := range site.Domains {
+				if strings.EqualFold(domain.Domain, host) {
+					writeError(w, http.StatusConflict, "panel_host_conflict", "panel host conflicts with a site domain")
+					return
+				}
+			}
+		}
+	}
+	old := s.Caddy.PanelHost()
+	s.Caddy.SetPanelHost(host)
+	if err := s.Store.SetSetting(r.Context(), "panel_host", host); err != nil {
+		s.Caddy.SetPanelHost(old)
+		writeError(w, http.StatusInternalServerError, "save_panel_host_failed", err.Error())
+		return
+	}
+	if err := s.Caddy.Push(r.Context()); err != nil {
+		s.Caddy.SetPanelHost(old)
+		_ = s.Store.SetSetting(r.Context(), "panel_host", old)
+		_ = s.Caddy.Push(r.Context())
+		writeError(w, http.StatusBadGateway, "panel_push_failed", err.Error())
+		return
+	}
+	s.Config.Caddy.PanelHost = host
+	if s.Sites != nil {
+		s.Sites.PanelHost = host
+	}
+	url := ""
+	if host != "" {
+		url = "https://" + host
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"panel_host": host, "panel_url": url})
 }
 
 func (s *Server) handleCaddyPush(w http.ResponseWriter, r *http.Request) {

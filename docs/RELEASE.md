@@ -47,6 +47,10 @@ CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w -X mai
 docker build --build-arg VERSION=dev-local -t docompose:dev .
 ```
 
+## 零配置体验
+
+新增 `compose.standalone.yaml`，使用发布镜像 `latest` 和相对目录，首次启动自动生成 secret/管理员密码。详见 [零配置启动](STANDALONE.md)。
+
 ## 系统自身升级
 
 当前使用外部 Compose 升级（A 方案），不在面板内替换自身容器：

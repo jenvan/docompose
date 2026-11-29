@@ -12,6 +12,7 @@
 - [自动泛域名证书](docs/API.md#5-自动泛域名证书任务)
 - [二期规划](docs/ROADMAP.md)
 - [构建与发布](docs/RELEASE.md)
+- [零配置启动](docs/STANDALONE.md)
 
 ## 快速启动
 
@@ -59,6 +60,10 @@ go run ./cmd/docompose
 ```
 
 Kiri 的镜像拉取需要网络；如果 Docker Hub 不可达，可在 Kiri Settings → Network 配置代理。
+
+## 零配置体验
+
+只有一个 compose 文件、不需要 `.env` 的测试方式见 [零配置启动](docs/STANDALONE.md)。
 
 ## CI 与发布
 

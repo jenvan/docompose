@@ -36,12 +36,16 @@ export async function ensureAuth(): Promise<void> {
   return readyPromise
 }
 
-export async function login(username: string, password: string): Promise<void> {
-  const data = await api.post<{ user: User; csrf_token: string }>('/auth/login', { username, password })
+export async function login(username: string, password: string, totpCode = ''): Promise<boolean> {
+  const data = await api.post<{ user: User; csrf_token: string; totp_required?: boolean }>('/auth/login', {
+    username, password, totp_code: totpCode,
+  })
+  if (data.totp_required) return true
   state.user = data.user
   state.csrf = data.csrf_token
   state.ready = true
   setCSRF(data.csrf_token)
+  return false
 }
 
 export async function logout(): Promise<void> {

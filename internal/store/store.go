@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS admin_users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  totp_secret_enc TEXT NOT NULL DEFAULT '',
+  totp_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   last_login_at TEXT
@@ -251,6 +253,15 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
 		return err
 	}
 	if err := s.ensureColumn("api_tokens", "paused_at", "TEXT"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("admin_users", "totp_secret_enc", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("admin_users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`UPDATE api_tokens SET paused_at = revoked_at WHERE paused_at IS NULL AND revoked_at IS NOT NULL`); err != nil {

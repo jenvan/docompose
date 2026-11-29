@@ -1,0 +1,67 @@
+name: docompose-standalone
+
+services:
+  docompose:
+    image: ghcr.io/jenvan/docompose:latest
+    container_name: docompose-standalone
+    restart: unless-stopped
+    environment:
+      DOCOMPOSE_HTTP_ADDR: ":8080"
+      DOCOMPOSE_DATA_DIR: "/data"
+      DOCOMPOSE_DB_PATH: "/data/docompose.db"
+      # Keep the host stacks path identical inside the container. PWD is the
+      # directory containing this compose file when running docker compose here.
+      DOCOMPOSE_ROOT: "${PWD:?run docker compose from the compose file directory}"
+      DOCOMPOSE_STACKS_ROOT: "${PWD:?}/stacks"
+      DOCOMPOSE_CERTS_DIR: "/certs"
+      DOCOMPOSE_PANEL_HOST: "${DOCOMPOSE_PANEL_HOST:-}"
+      DOCOMPOSE_PANEL_UPSTREAM: "docompose-standalone:8080"
+      DOCOMPOSE_CADDY_CONTAINER: "docompose-standalone-caddy"
+      DOCOMPOSE_SECURE_COOKIE: "true"
+      DOCOMPOSE_GLOBAL_CONCURRENCY: "1"
+      DOCOMPOSE_AUTO_SECRET: "${DOCOMPOSE_AUTO_SECRET:-true}"
+      DOCOMPOSE_ADMIN_PASSWORD: "${DOCOMPOSE_ADMIN_PASSWORD:-}"
+      DOCOMPOSE_ADMIN_RESET: "${DOCOMPOSE_ADMIN_RESET:-false}"
+      DOCOMPOSE_LEGO_IMAGE: "goacme/lego@sha256:01d6d764dec61ca9d39f43320657c5652106e9d9f326bde6d402c4853451a40b"
+      CADDY_ADMIN_SOCKET: "/caddy-admin/admin.sock"
+      DOCKER_HOST: "unix:///var/run/docker.sock"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${PWD:?}/stacks:${PWD:?}/stacks"
+      - "./data:/data"
+      - "./caddy/admin:/caddy-admin"
+      - "./caddy/certs:/certs"
+    ports:
+      - "127.0.0.1:${DOCOMPOSE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - docompose-standalone-edge
+
+  caddy:
+    image: "${CADDY_IMAGE:-caddy:2.10.0-alpine@sha256:ae4458638da8e1a91aafffb231c5f8778e964bca650c8a8cb23a7e8ac557aa3c}"
+    container_name: docompose-standalone-caddy
+    restart: unless-stopped
+    command: ["caddy", "run", "--resume"]
+    environment:
+      CADDY_ADMIN: "unix//caddy-admin/admin.sock"
+    volumes:
+      - "./caddy/data:/data"
+      - "./caddy/config:/config"
+      - "./caddy/admin:/caddy-admin"
+      - "./caddy/certs:/certs:ro"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - docompose-standalone-edge
+
+networks:
+  docompose-standalone-edge:
+    name: docompose-standalone-edge

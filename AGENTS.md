@@ -24,6 +24,7 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 | `docs/ROADMAP.md` | 二期规划与明确暂不安排的能力 |
 | `docs/API.md` | REST API、Token 生命周期与 CI 部署约定 |
 | `docs/RELEASE.md` | GitHub Actions 构建、二进制/镜像产物与发布流程 |
+| `docs/STANDALONE.md` | 单 compose 文件零配置启动、随机管理员和自动密钥 |
 
 - 先读后改：不了解项目时先读 `AGENTS.md`、PRD、TAD 的相关部分，再改代码。
 - 需求不确定先问；方案有疑问先给分析、选项、推荐和影响，**确认后再编码**。
@@ -85,7 +86,7 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 | 领域数据 | SQLite 普通表（Stack、站点、Token、部署历史、会话） | 按业务接口，不算配置 |
 | 文件源 | `stacks/<name>/compose.yaml`、`.env` | 通过 Stack 编辑接口 |
 
-启动基础设施包括：HTTP 监听地址、SQLite 路径、`APP_SECRET_KEY`、data 目录、stacks 根目录、Caddy Admin endpoint、Caddy 容器名、`DOCKER_HOST`、管理员初始账号/密码、管理面系统路由（`DOCOMPOSE_PANEL_HOST` / `caddy.panel_host`，只允许一个）。这些**不参与后台覆盖**，后台表里不得出现同名键。
+启动基础设施包括：HTTP 监听地址、SQLite 路径、`APP_SECRET_KEY`、data 目录、stacks 根目录、Caddy Admin endpoint、Caddy 容器名、`DOCKER_HOST`、管理员初始账号/密码。这些**不参与后台覆盖**，后台表里不得出现同名键。管理面系统路由（`DOCOMPOSE_PANEL_HOST` / `caddy.panel_host`）以环境变量/配置为启动默认值，允许 admin 在系统设置中覆盖；仍只允许一个 host，不进入 `sites` 表。
 
 站点、Token、部署记录是领域数据，不要塞进 `config.yaml`；站点定义与 Caddy 期望状态以 SQLite 为准。
 
@@ -105,7 +106,7 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 - 后台可改键必须显式声明 allowlist；禁止把整张配置表反射成配置项。
 - `.env` **不覆盖**已存在的进程环境变量；容器内以 Compose `environment` 注入为准，`.env` 主要服务本机二进制和 Compose 插值，不得让同一键在两处取值不同。
 - 配置严格解析：未知键、非法值、缺失必填项启动即失败，不做静默忽略。
-- `APP_SECRET_KEY` 只从环境变量或 secret file 读取，长度 ≥32 字节；禁止写入 `config.yaml`、SQLite、日志、前端或错误响应。管理员初始密码同样只从环境变量/secret file 读取，仅首次初始化使用。
+- `APP_SECRET_KEY` 只从环境变量、secret file 或显式 `DOCOMPOSE_AUTO_SECRET=true` 自动生成；长度 ≥32 字节；禁止写入 `config.yaml`、SQLite、日志、前端或错误响应。管理员初始密码从环境变量/secret file 读取；缺失时首次初始化随机生成并仅打印一次。
 - 敏感字段：Webhook headers/HMAC 用 `APP_SECRET_KEY` 派生的 AES-256-GCM 加密；**MVP 阶段 Stack `.env` 不加密**，明文落盘 `0600`、目录 `0700`，API/UI 默认脱敏。加密密钥只能来自启动基础设施（`APP_SECRET_KEY` 或 secret file），不得由后台配置、不得入库、不得入日志。
 - 开发期直接删除旧键、旧别名和旧默认值，不写迁移兼容代码。
 
@@ -162,9 +163,12 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - **Stacks/站点列表支持拖拽排序**：顺序落库（`sort_order`），跨会话保持；仅搜索为空时启用；提供 `Alt+↑/↓` 键盘排序；排序冲突 `409` 后刷新列表。
 - 系统二级菜单：API Token、告警、系统设置、证书；预留审计日志、备份与恢复、用户与权限。命名用“系统”，避免把 Token/告警强行归为“设置”。
 - Stack 详情用顶部操作栏 + 页签（概览、编排、历史、日志、终端）；编排页左侧文件列表（compose.yaml/.env/config.yaml 等），右侧切换编辑；概览列出每个 service 的镜像/状态/health/副本/端口/容器；历史按 deployment 展示镜像变更/修订差异并可回滚；日志可筛 service，终端 service 用下拉。容器部署引擎状态属于全局，只在 Dashboard 展示。
-- 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由只读。
+- 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
 - 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看/导出，私钥 `0600` 且 API/UI 永不回显；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
-- 系统设置：顶部实例摘要；入口与 Caddy、安全、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
+- 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
+- 管理域名切换：新域名先解析检查，切换后 Caddy 重推；失败自动恢复旧域名；始终保留 `127.0.0.1:8080` 兜底。
+- TOTP：admin 可扫码绑定；登录密码后追加 6 位验证码；无恢复码；`DOCOMPOSE_ADMIN_RESET=1` 启动一次可清除 TOTP/撤销会话，若同时提供 `DOCOMPOSE_ADMIN_PASSWORD` 则更新密码。
+- 零配置：`compose.standalone.yaml` 使用发布镜像和相对目录；`DOCOMPOSE_AUTO_SECRET=true` 自动生成持久 secret；首次无管理员密码时随机生成并仅打印一次。
 - 吸收 Dockge：状态点、列表顶部新建/扫描、上下文操作、实时输出、空状态引导。
 - 主题跟随系统；状态色统一；危险操作二次确认；未保存离开提示。
 

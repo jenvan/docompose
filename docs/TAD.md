@@ -184,7 +184,7 @@ docompose/
 - 全量配置 = `admin` + `caddy.panel_host` + `sites`；**面板路由与 Admin endpoint 每次都必须保留**。
 - 示例省略 `:80 → :443` 重定向与 TLS 自动化细节；构建器生成。面板路由的 `reverse_proxy` 设置 `flush_interval: -1` 以支持 SSE，WebSocket 由 Caddy 自动处理。
 - 面板 host 不得与任何站点主域名/别名重复；站点 CRUD 时校验，避免面板路由被站点遮蔽。
-- 面板系统路由来自 `caddy.panel_host`（或 `DOCOMPOSE_PANEL_HOST`），只允许一个；不写 `sites` 表，不提供站点 API 修改。
+- 面板系统路由来自 `caddy.panel_host`（或 `DOCOMPOSE_PANEL_HOST`），只允许一个；启动值可被系统设置覆盖；不写 `sites` 表，不提供站点 API 修改。
 - 站点推送加互斥锁；`POST /load` 失败时旧配置保留，发送 `caddy.push_failed`。
 - Caddy 首次启动无 autosave 时使用空白配置，Admin endpoint 由 `CADDY_ADMIN` 决定；Docompose 等待 socket 后首次推送面板路由与站点，不依赖 Caddyfile bootstrap。
 - Caddy `/data` 存证书，`/config` 存 autosave（`/config/caddy/autosave.json`）；两者绑定到 `${DOCOMPOSE_ROOT}/caddy/`，便于备份。
@@ -287,12 +287,12 @@ alerts:
 
 ### 2.9 管理端认证与会话
 
-- 管理员密码只保存 Argon2id 哈希在 SQLite `admin_users.password_hash`（`${DOCOMPOSE_ROOT}/data/docompose.db`）；`DOCOMPOSE_ADMIN_PASSWORD` 只在首次初始化时使用，之后被忽略。
+- 管理员密码只保存 Argon2id 哈希在 SQLite `admin_users.password_hash`；`DOCOMPOSE_ADMIN_PASSWORD` 只在首次初始化时使用，之后被忽略。首次无密码时随机生成并只打印一次。TOTP secret 用 `APP_SECRET_KEY` 派生密钥加密存 `admin_users.totp_secret_enc`。
 - 修改密码直接更新该行并立即生效，不需要重启进程；当前浏览器会话保留，其他会话失效。修改密码不会改写 `.env`。
 
 **初始化**：
 
-- 首次启动且 `admin_users` 为空时，要求 `DOCOMPOSE_ADMIN_USERNAME`（默认 `admin`）和 `DOCOMPOSE_ADMIN_PASSWORD`；缺失则启动失败并输出配置提示。
+- 首次启动且 `admin_users` 为空时，`DOCOMPOSE_ADMIN_USERNAME` 默认 `admin`；`DOCOMPOSE_ADMIN_PASSWORD` 缺失时随机生成并只打印一次。
 - 用 Argon2id 生成 `password_hash`；密码不写日志、不入库明文。
 - 已存在管理员时忽略环境变量密码，改密只走 UI/API，避免环境变量意外重置。
 
@@ -451,9 +451,10 @@ alerts:
 | `certificates` | id, name unique, fingerprint unique, sans JSON, issuer, not_before, not_after, source(ui/api/lego), current_version, last_notified_threshold, last_notified_at, created_at, updated_at | 全局手动证书池；不存私钥；按 SAN 覆盖站点域名 |
 | `certificate_jobs` | id, name unique, root_domain, pattern, provider, credentials_enc, email, enabled, renew_before_days, last_run_at, last_status, last_error, next_run_at, certificate_id | lego wildcard 任务；凭据 AES-GCM 加密 |
 | `api_tokens` | id, name, role, stack_scope JSON, token_hash, token_prefix, expires_at, last_used_at, paused_at | API Token；暂停可恢复，删除硬删除；旧 revoked 记录迁移为 paused |
+| `app_settings` | key, value, updated_at | 运行时可变设置，目前用于管理域名 |
 | `alert_webhook_config` | id=1, url, headers_enc, hmac_secret_enc, timeout_ms, cooldown_seconds, enabled | 单行配置；敏感字段加密 |
 | `terminal_sessions` | id, admin_user_id, stack_id, service, started_at, ended_at | 终端基础会话 |
-| `admin_users` | id, username unique, password_hash, created_at, updated_at, last_login_at | MVP 单管理员 |
+| `admin_users` | id, username unique, password_hash, totp_secret_enc, totp_enabled, created_at, updated_at, last_login_at | 单管理员；TOTP secret 加密；首次无密码随机生成 |
 | `admin_sessions` | id, user_id, token_hash unique, csrf_secret, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at | 服务端会话 |
 | `idempotency_keys` | id, token_id, endpoint, key, request_hash, response_status, deployment_id, created_at, expires_at | 唯一 (token_id, endpoint, key)；TTL 24h |
 
@@ -546,7 +547,7 @@ networks:
 - 管理面路径：浏览器 → Caddy 面板路由（`admin.example.com`）→ `docompose:8080`；`127.0.0.1:8080` 仅作 SSH 隧道/VPN break-glass。生产必须配置一个面板域名（`DOCOMPOSE_PANEL_HOST` 或 `caddy.panel_host`），否则管理面只能走 break-glass。
 - 宿主上游：UI 的 `127.0.0.1:port` 映射为 `host.docker.internal:port`；服务必须监听 Docker 网关可达地址。
 - 私有镜像：取消注释 volume，设置 `DOCOMPOSE_DOCKER_CONFIG`，并在 docompose 的 environment 增加 `DOCKER_CONFIG=/docker-config`；不把 registry 密码写进 compose/DB。
-- 管理员密码仅首次初始化需要：`DOCOMPOSE_ADMIN_PASSWORD` 允许为空，Docompose 在 `admin_users` 为空且密码缺失时失败退出；已有管理员时忽略该变量。
+- 管理员密码仅首次初始化需要：`DOCOMPOSE_ADMIN_PASSWORD` 允许为空，缺失时随机生成并只打印一次；已有管理员时忽略该变量。`DOCOMPOSE_ADMIN_RESET=1` 时清 TOTP/撤销会话，若同时提供新密码则更新密码。
 - MVP 不构建镜像；含 `build:` 的业务 compose 被拒绝。
 
 ### 5.2 业务 Stack 部署
@@ -560,7 +561,7 @@ networks:
 ### 5.3 首次启动与自举顺序
 
 1. Caddy 启动：无 autosave → 空白配置 + `CADDY_ADMIN` Unix socket。
-2. Docompose 启动：加载配置；初始化 SQLite；若 `admin_users` 为空，用环境变量创建管理员；缺失密码则失败退出。
+2. Docompose 启动：加载配置；初始化 SQLite；若 `admin_users` 为空，用环境变量或随机密码创建管理员；加载可覆盖的管理域名；按需处理 TOTP 重置。
 3. Docompose 启动 HTTP 监听（`127.0.0.1:8080` break-glass 可用），并等待 `/caddy-admin/admin.sock` 可达（重试 + 超时）；超时后仍以 break-glass 启动，后台继续重试并发送 `caddy.push_failed`。
 4. Docompose 构建全量 Caddy 配置：Admin + 面板路由（`DOCOMPOSE_PANEL_HOST` / `caddy.panel_host`）+ 站点。
 5. 首次 `POST /load`：建立管理面 HTTPS 路由；此后浏览器经 `admin.example.com` 访问。
@@ -628,7 +629,7 @@ networks:
 - 280px 列表：第一行站点名称，第二行主域名小字 + 别名数（如 `app1.example.com +2`），右侧状态点（启用/停用/证书异常）；顶部固定搜索 + “新增站点”；左侧拖拽手柄；选中项高亮并记住最近访问。
 - `/sites` 默认选中最近站点或显示空状态；`/sites/:id` 为选中站点详情。
 - 详情：标题 = 名称 + 主域名；操作 = 启用/停用、编辑、删除、打开站点；摘要 = 上游类型/值、TLS 状态、最近推送、最近证书事件、覆盖该站点的证书（手动/自动、到期）；维护主域名与别名 chips（添加/删除），编辑用右侧抽屉。
-- 面板路由只读提示，不允许在站点页修改；新增站点必须填写唯一名称、唯一主域名、可选别名、上游类型和值；域名必须精确且全局唯一。
+- 面板路由在站点页只读，由系统设置修改；新增站点必须填写唯一名称、唯一主域名、可选别名、上游类型和值；域名必须精确且全局唯一。
 - 站点列表不使用全宽表格，避免域名/上游/证书多列挤压；列表负责切换，详情负责编辑。
 - 不支持 `*.example.com` 泛域名站点；泛 DNS 只用于解析，站点仍填写精确子域。
 - 未匹配 host：HTTP 由 catch-all 返回 404；HTTPS 未配置域名没有证书，TLS 握手失败（精确域名策略的已知限制）。
@@ -646,7 +647,7 @@ networks:
 - API Token：表格（名称、角色、Stack 范围、过期、最近使用、撤销）；创建弹窗只显示一次 Token。
 - 告警：单页表单（URL、HMAC、headers、超时、冷却、启用、测试发送）+ 最近发送结果。
 - 证书：全局证书池列表（名称、SAN、签发者、到期、覆盖站点数、来源）、上传/轮换/删除；到期 30/7 天提示；不显示私钥。
-- 系统设置：Caddy 状态、面板路由（只读）、部署并发、版本、备份检查清单、修改密码；低频高级项全部收在这里。
+- 系统设置：Caddy 状态、管理域名、TOTP、部署并发、版本、备份检查清单、修改密码；低频高级项全部收在这里。
 
 **Dockge 优点映射**：
 

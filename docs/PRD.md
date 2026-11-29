@@ -92,6 +92,7 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 | 26 | 概览 Dashboard | 首页；KPI、需要关注（含证书临期/过期）、最近部署、快捷入口；只读；15s 刷新；不做图表 |
 | 27 | 手动证书池 | 系统 > 证书；上传/轮换/删除 cert+key；全局按 SAN 匹配；私钥 0600；UI/Webhook 到期提醒；admin Token API |
 | 28 | 自动泛域名证书 | 内建调度官方 `goacme/lego` 容器；阿里云/腾讯云必选，Cloudflare/GoDaddy 可选；DNS 凭据 AES-GCM 加密存 SQLite；首次 run、后续 renew；证书进全局池 |
+| 29 | 零配置测试启动 / TOTP / 管理域名切换 | 支持单 compose 文件体验、首次随机管理员、自动持久 secret、TOTP 登录二次验证、设置页切换管理域名；TOTP 重置通过 `.env` 一次性变量 |
 
 ### 4.2 二期
 
@@ -126,7 +127,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 
 - 配置按以下优先级生效：**后台业务配置 > 进程环境变量 > 根 `.env`（只补充未设置的进程变量） > 根 `config.yaml` > `config.default.yaml` > 代码默认值**。
 - 后台业务配置只允许显式 allowlist 键（MVP 为告警 Webhook 设置）；站点、Token、部署记录是领域数据，不按配置优先级合并。
-- HTTP 监听地址、SQLite 路径、`APP_SECRET_KEY`、data 目录、stacks 根目录、Caddy Admin endpoint、`DOCKER_HOST`、管理员初始账号/密码、管理面系统路由（`DOCOMPOSE_PANEL_HOST` / `caddy.panel_host`）等启动基础设施**不参与后台覆盖**。
+- HTTP 监听地址、SQLite 路径、`APP_SECRET_KEY`、data 目录、stacks 根目录、Caddy Admin endpoint、`DOCKER_HOST`、管理员初始账号/密码等启动基础设施**不参与后台覆盖**；管理面系统路由以 `DOCOMPOSE_PANEL_HOST` / `caddy.panel_host` 为启动默认值，允许 admin 在系统设置中覆盖。
 - `APP_SECRET_KEY` 只从环境变量或 secret file 读取，用于 Webhook 凭证加密；会话使用随机 token + 服务端哈希；不得写入配置文件、数据库、日志或前端。
 - 领域数据使用 SQLite；Compose/`.env` 文件仍为 Stack 的真实来源。
 
@@ -200,7 +201,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 
 ### 5.10 FR-25 管理员登录
 
-- MVP 单管理员账号。首次启动在 `admin_users` 为空时，用 `DOCOMPOSE_ADMIN_USERNAME`（默认 `admin`）和 `DOCOMPOSE_ADMIN_PASSWORD` 创建管理员；密码缺失则启动失败并提示。
+- MVP 单管理员账号。首次启动在 `admin_users` 为空时，用 `DOCOMPOSE_ADMIN_USERNAME`（默认 `admin`）创建管理员；`DOCOMPOSE_ADMIN_PASSWORD` 缺失则随机生成并只打印一次。
 - 密码只用于首次初始化，服务端存 Argon2id 哈希；之后改密只通过 UI/API，环境变量不会重置已有密码。
 - 登录成功创建服务端会话，Cookie 名为 `docompose_session`，`HttpOnly`、`Secure`（生产）、`SameSite=Strict`、`Path=/`；会话 TTL 12 小时。
 - Cookie 会话的状态变更接口要求会话绑定的 CSRF Token，并校验 `Origin`；Bearer Token 请求不需要 CSRF；退出登录删除会话；改密使其他会话失效。
@@ -218,7 +219,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 - **站点详情**：标题为名称 + 主域名；维护主域名与别名列表（添加/删除别名），操作为启用/停用、编辑、删除、打开站点；上游、TLS、最近推送、证书事件在详情展示。
 - **Stacks 与站点列表**：280px 列表支持拖拽排序，顺序落库、跨会话保持；搜索过滤时禁用拖拽；提供 `Alt+↑/↓` 键盘排序替代。
 - **Stack 详情**：顶部操作栏（部署/重新部署、启动/停止、日志、终端、更多）+ 页签（概览、编排、历史）；编排页左侧文件列表、右侧切换编辑；日志、终端、部署输出用底部抽屉。
-- **系统**：API Token 表格、告警单页表单、证书池、系统设置（Caddy 状态、面板路由只读、部署并发、版本、备份检查清单、修改密码）；低频高级项收进系统设置。
+- **系统**：API Token 表格、告警单页表单、证书池、系统设置（Caddy 状态、管理域名、TOTP、部署并发、版本、备份检查清单、修改密码）；低频高级项收进系统设置。
 - **交互**：状态色一致、操作实时输出、空状态给“新建/扫描”、危险操作二次确认、记住最近 Stack；主题默认跟随系统。
 - **移动端**：图标栏变底部导航/抽屉；Stacks/System 上下文面板变抽屉；详情操作栏吸顶；日志/终端全屏。
 

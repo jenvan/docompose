@@ -32,6 +32,17 @@ const notice = ref('')
 const pushing = ref(false)
 const caddyBusy = ref(false)
 const password = reactive({ old_password: '', new_password: '' })
+const panelHost = ref('')
+const panelSaving = ref(false)
+const panelNotice = ref('')
+const totpEnabled = ref(false)
+const totpPassword = ref('')
+const totpCode = ref('')
+const totpSecret = ref('')
+const totpQR = ref('')
+const totpBusy = ref(false)
+const totpNotice = ref('')
+const totpError = ref('')
 const upgradeCommand = `# 在包含 compose.yaml 的部署目录执行
 # 将 v0.1.1 替换为目标版本
 DOCOMPOSE_VERSION=v0.1.1 docker compose build --pull docompose
@@ -40,6 +51,13 @@ docker compose up -d --no-deps docompose`
 async function load() {
   try {
     info.value = await api.get<SystemInfo>('/system')
+    panelHost.value = info.value.panel_host || ''
+    try {
+      const totp = await api.get<{ enabled: boolean }>('/auth/totp')
+      totpEnabled.value = totp.enabled
+    } catch {
+      totpEnabled.value = false
+    }
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -81,6 +99,84 @@ async function copyUpgradeCommand() {
     notice.value = '升级命令已复制'
   } catch {
     error.value = '浏览器不允许访问剪贴板，请手动复制命令'
+  }
+}
+
+async function savePanelHost() {
+  error.value = ''
+  panelNotice.value = ''
+  const host = panelHost.value.trim().toLowerCase()
+  if (!window.confirm(host ? `切换管理域名到 ${host}？切换后当前地址可能立即失效。` : '清除管理域名？管理面将只能通过 127.0.0.1:8080 访问。')) return
+  panelSaving.value = true
+  try {
+    const data = await api.put<{ panel_host: string; panel_url: string }>('/system/panel-host', { host })
+    panelHost.value = data.panel_host || ''
+    info.value = { ...(info.value as SystemInfo), panel_host: data.panel_host }
+    panelNotice.value = data.panel_url ? `已切换，请访问 ${data.panel_url}` : '已清除管理域名'
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    panelSaving.value = false
+  }
+}
+
+async function startTOTP() {
+  totpError.value = ''
+  totpNotice.value = ''
+  if (!totpPassword.value) {
+    totpError.value = '请输入当前密码'
+    return
+  }
+  totpBusy.value = true
+  try {
+    const data = await api.post<{ secret: string; otpauth_uri: string; qr_png_base64: string }>('/auth/totp/setup', { password: totpPassword.value })
+    totpSecret.value = data.secret
+    totpQR.value = `data:image/png;base64,${data.qr_png_base64}`
+    totpNotice.value = '扫码后输入验证码完成绑定'
+  } catch (err) {
+    totpError.value = (err as Error).message
+  } finally {
+    totpBusy.value = false
+  }
+}
+
+async function enableTOTP() {
+  totpError.value = ''
+  totpNotice.value = ''
+  totpBusy.value = true
+  try {
+    await api.post('/auth/totp/enable', { code: totpCode.value.trim() })
+    totpEnabled.value = true
+    totpQR.value = ''
+    totpSecret.value = ''
+    totpCode.value = ''
+    totpPassword.value = ''
+    totpNotice.value = 'TOTP 已启用'
+  } catch (err) {
+    totpError.value = (err as Error).message
+  } finally {
+    totpBusy.value = false
+  }
+}
+
+async function disableTOTP() {
+  totpError.value = ''
+  totpNotice.value = ''
+  if (!totpPassword.value || !totpCode.value) {
+    totpError.value = '停用需要当前密码和 TOTP 验证码'
+    return
+  }
+  totpBusy.value = true
+  try {
+    await api.post('/auth/totp/disable', { password: totpPassword.value, code: totpCode.value.trim() })
+    totpEnabled.value = false
+    totpCode.value = ''
+    totpPassword.value = ''
+    totpNotice.value = 'TOTP 已停用；如无法登录，可在 .env 设置 DOCOMPOSE_ADMIN_RESET=1 后重启'
+  } catch (err) {
+    totpError.value = (err as Error).message
+  } finally {
+    totpBusy.value = false
   }
 }
 
@@ -138,6 +234,11 @@ onMounted(load)
         </dl>
         <p class="mt-3 text-xs leading-5 text-zinc-500">面板路由只读；Caddy 不可达时可用本机 8080 继续管理。</p>
         <div class="mt-4 flex flex-wrap gap-2"><button class="btn-ghost" :disabled="pushing" @click="pushCaddy">{{ pushing ? '推送中...' : '重新推送配置' }}</button><button class="btn-ghost" :disabled="caddyBusy" @click="caddyAction('start')">启动</button><button class="btn-danger" :disabled="caddyBusy" @click="caddyAction('stop')">停止</button></div>
+        <div class="mt-4 border-t border-edge pt-4">
+          <label class="block"><span class="label">管理域名</span><input v-model="panelHost" class="input font-mono" placeholder="ops.example.com" /></label>
+          <div class="mt-2 flex items-center justify-between gap-2"><p class="text-[10px] leading-5 text-zinc-500">新域名需先解析到本机；切换失败时可用 127.0.0.1:8080 回退。</p><button class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="panelSaving" @click="savePanelHost">{{ panelSaving ? '保存中...' : '保存域名' }}</button></div>
+          <p v-if="panelNotice" class="mt-2 text-xs text-emerald-300">{{ panelNotice }}</p>
+        </div>
       </section>
 
       <section class="card p-5">
@@ -148,6 +249,24 @@ onMounted(load)
           <label class="block"><span class="label">新密码（至少 8 位）</span><input v-model="password.new_password" type="password" class="input" autocomplete="new-password" minlength="8" required /></label>
           <button class="btn-primary">更新密码</button>
         </form>
+        <div class="mt-5 border-t border-edge pt-4">
+          <div class="flex items-center justify-between gap-2"><h3 class="text-xs font-medium text-white">TOTP 二次验证</h3><span class="chip" :class="totpEnabled ? 'border-emerald-900/60 text-emerald-300' : ''">{{ totpEnabled ? '已启用' : '未启用' }}</span></div>
+          <p class="mt-1 text-[10px] text-zinc-500">扫码绑定。丢失设备时在 .env 设置 <code class="font-mono">DOCOMPOSE_ADMIN_RESET=1</code> 后重启。</p>
+          <div v-if="!totpEnabled" class="mt-3 space-y-2">
+            <label class="block"><span class="label">当前密码</span><input v-model="totpPassword" type="password" class="input" autocomplete="current-password" /></label>
+            <button class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="totpBusy" @click="startTOTP">{{ totpBusy ? '生成中...' : '生成二维码' }}</button>
+            <div v-if="totpQR" class="rounded-lg border border-edge bg-white p-3"><img :src="totpQR" alt="TOTP QR" class="mx-auto h-48 w-48" /><p class="mt-2 break-all text-center font-mono text-[10px] text-zinc-700">{{ totpSecret }}</p></div>
+            <label v-if="totpQR" class="block"><span class="label">验证码</span><input v-model="totpCode" inputmode="numeric" maxlength="6" class="input font-mono" /></label>
+            <button v-if="totpQR" class="btn-primary !px-3 !py-1.5 text-xs" :disabled="totpBusy" @click="enableTOTP">完成绑定</button>
+          </div>
+          <div v-else class="mt-3 space-y-2">
+            <label class="block"><span class="label">当前密码</span><input v-model="totpPassword" type="password" class="input" autocomplete="current-password" /></label>
+            <label class="block"><span class="label">TOTP 验证码</span><input v-model="totpCode" inputmode="numeric" maxlength="6" class="input font-mono" /></label>
+            <button class="btn-danger !px-3 !py-1.5 text-xs" :disabled="totpBusy" @click="disableTOTP">停用 TOTP</button>
+          </div>
+          <p v-if="totpError" class="mt-2 text-xs text-red-300">{{ totpError }}</p>
+          <p v-if="totpNotice" class="mt-2 text-xs text-emerald-300">{{ totpNotice }}</p>
+        </div>
       </section>
 
       <section class="card p-5">

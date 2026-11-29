@@ -25,33 +25,66 @@ func (s *Store) CreateAdmin(ctx context.Context, username, passwordHash string) 
 }
 
 func (s *Store) GetAdminByUsername(ctx context.Context, username string) (*AdminUser, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, created_at, updated_at, last_login_at FROM admin_users WHERE username = ?`, username)
+	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, totp_secret_enc, totp_enabled, created_at, updated_at, last_login_at FROM admin_users WHERE username = ?`, username)
 	u := &AdminUser{}
 	var created, updated string
 	var last sql.NullString
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &created, &updated, &last); err != nil {
+	var totpEnabled int
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.TOTPSecretEnc, &totpEnabled, &created, &updated, &last); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
+	u.TOTPEnabled = totpEnabled != 0
 	u.CreatedAt = mustTime(created)
 	u.UpdatedAt = mustTime(updated)
 	u.LastLoginAt = parseTime(last)
 	return u, nil
 }
 
+func (s *Store) SetAdminTOTP(ctx context.Context, id int64, secretEnc string, enabled bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE admin_users SET totp_secret_enc=?, totp_enabled=?, updated_at=? WHERE id=?`, secretEnc, boolInt(enabled), now(), id)
+	return err
+}
+
+func (s *Store) ClearAdminTOTP(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE admin_users SET totp_secret_enc='', totp_enabled=0, updated_at=? WHERE id=?`, now(), id)
+	return err
+}
+
+func (s *Store) RevokeAllSessions(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE admin_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL`, now(), userID)
+	return err
+}
+
+func (s *Store) GetSetting(ctx context.Context, key string) (string, bool, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE key=?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return value, err == nil, err
+}
+
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`, key, value, now())
+	return err
+}
+
 func (s *Store) GetAdminByID(ctx context.Context, id int64) (*AdminUser, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, created_at, updated_at, last_login_at FROM admin_users WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, totp_secret_enc, totp_enabled, created_at, updated_at, last_login_at FROM admin_users WHERE id = ?`, id)
 	u := &AdminUser{}
 	var created, updated string
 	var last sql.NullString
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &created, &updated, &last); err != nil {
+	var totpEnabled int
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.TOTPSecretEnc, &totpEnabled, &created, &updated, &last); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
+	u.TOTPEnabled = totpEnabled != 0
 	u.CreatedAt = mustTime(created)
 	u.UpdatedAt = mustTime(updated)
 	u.LastLoginAt = parseTime(last)

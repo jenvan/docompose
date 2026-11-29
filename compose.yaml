@@ -24,6 +24,7 @@ services:
       APP_SECRET_KEY: "${APP_SECRET_KEY:?set APP_SECRET_KEY}"
       DOCOMPOSE_ADMIN_USERNAME: "${DOCOMPOSE_ADMIN_USERNAME:-admin}"
       DOCOMPOSE_ADMIN_PASSWORD: "${DOCOMPOSE_ADMIN_PASSWORD:-}"
+      DOCOMPOSE_ADMIN_RESET: "${DOCOMPOSE_ADMIN_RESET:-false}"
       CADDY_ADMIN_SOCKET: "/caddy-admin/admin.sock"
       DOCKER_HOST: "unix:///var/run/docker.sock"
     volumes:
