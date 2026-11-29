@@ -1,0 +1,689 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"docompose/internal/alerts"
+	"docompose/internal/auth"
+	"docompose/internal/caddy"
+	"docompose/internal/cert"
+	"docompose/internal/certjob"
+	"docompose/internal/config"
+	"docompose/internal/logs"
+	"docompose/internal/site"
+	"docompose/internal/stack"
+	"docompose/internal/store"
+	"docompose/internal/terminal"
+
+	"github.com/gorilla/websocket"
+)
+
+type Server struct {
+	Config   *config.Runtime
+	Store    *store.Store
+	Auth     *auth.Service
+	Sites    *site.Service
+	Certs    *cert.Service
+	CertJobs *certjob.Service
+	Caddy    *caddy.Manager
+	CaddyCtl *caddy.Controller
+	Alerts   *alerts.Dispatcher
+	Stacks   *stack.Service
+	Logs     *logs.Hub
+	Terminal *terminal.Service
+	Web      http.Handler
+	Logger   *slog.Logger
+	Start    time.Time
+	rateMu   sync.Mutex
+	rates    map[string]*rateBucket
+}
+
+type rateBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+type ctxKey int
+
+const userKey ctxKey = 1
+
+func (s *Server) Handler() http.Handler {
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", s.handleHealth)
+	root.HandleFunc("GET /readyz", s.handleReady)
+	root.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+
+	root.Handle("GET /api/v1/auth/session", s.requireAuth(http.HandlerFunc(s.handleSession)))
+	root.Handle("POST /api/v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
+	root.Handle("POST /api/v1/auth/password", s.requireAuth(http.HandlerFunc(s.handlePassword)))
+
+	protected := http.NewServeMux()
+	protected.HandleFunc("GET /api/v1/dashboard", s.handleDashboard)
+	protected.HandleFunc("GET /api/v1/sites", s.handleListSites)
+	protected.HandleFunc("POST /api/v1/sites", s.handleCreateSite)
+	protected.HandleFunc("PUT /api/v1/sites/order", s.handleReorderSites)
+	protected.HandleFunc("GET /api/v1/sites/{id}", s.handleGetSite)
+	protected.HandleFunc("PUT /api/v1/sites/{id}", s.handleUpdateSite)
+	protected.HandleFunc("DELETE /api/v1/sites/{id}", s.handleDeleteSite)
+	protected.HandleFunc("GET /api/v1/certificates", s.handleListCertificates)
+	protected.HandleFunc("POST /api/v1/certificates", s.handleUploadCertificate)
+	protected.HandleFunc("GET /api/v1/certificates/{id}", s.handleGetCertificate)
+	protected.HandleFunc("GET /api/v1/certificates/{id}/pem", s.handleGetCertificatePEM)
+	protected.HandleFunc("PATCH /api/v1/certificates/{id}", s.handleRenameCertificate)
+	protected.HandleFunc("PUT /api/v1/certificates/{id}", s.handleRotateCertificate)
+	protected.HandleFunc("DELETE /api/v1/certificates/{id}", s.handleDeleteCertificate)
+	protected.HandleFunc("GET /api/v1/certificate-jobs", s.handleListCertJobs)
+	protected.HandleFunc("POST /api/v1/certificate-jobs", s.handleCreateCertJob)
+	protected.HandleFunc("PUT /api/v1/certificate-jobs/{id}", s.handleUpdateCertJob)
+	protected.HandleFunc("DELETE /api/v1/certificate-jobs/{id}", s.handleDeleteCertJob)
+	protected.HandleFunc("POST /api/v1/certificate-jobs/{id}/run", s.handleRunCertJob)
+	protected.HandleFunc("GET /api/v1/stacks", s.handleListStacks)
+	protected.HandleFunc("POST /api/v1/stacks", s.handleCreateStack)
+	protected.HandleFunc("POST /api/v1/stacks/scan", s.handleScanStacks)
+	protected.HandleFunc("PUT /api/v1/stacks/order", s.handleReorderStacks)
+	protected.HandleFunc("GET /api/v1/stacks/{id}", s.handleGetStack)
+	protected.HandleFunc("PUT /api/v1/stacks/{id}", s.handleUpdateStack)
+	protected.HandleFunc("DELETE /api/v1/stacks/{id}", s.handleDeleteStack)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/revisions", s.handleListRevisions)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/revisions/{revision}/diff", s.handleRevisionDiff)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/deployments", s.handleListDeployments)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/deployments/{deployment}/diff", s.handleDeploymentDiff)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/deploy", s.handleDeployStack)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/down", s.handleDownStack)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/start", s.handleStartStack)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/stop", s.handleStopStack)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/rollback", s.handleRollbackStack)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/files", s.handleStackFiles)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/files/{name}", s.handleStackFile)
+	protected.HandleFunc("PUT /api/v1/stacks/{id}/files/{name}", s.handleUpdateStackFile)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/services", s.handleStackServices)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/logs", s.handleStackLogs)
+	protected.HandleFunc("GET /api/v1/stacks/{id}/services/{service}/terminal", s.handleStackTerminal)
+	protected.HandleFunc("GET /api/v1/tokens", s.handleListTokens)
+	protected.HandleFunc("POST /api/v1/tokens", s.handleCreateToken)
+	protected.HandleFunc("POST /api/v1/tokens/{id}/pause", s.handlePauseToken)
+	protected.HandleFunc("POST /api/v1/tokens/{id}/resume", s.handleResumeToken)
+	protected.HandleFunc("DELETE /api/v1/tokens/{id}", s.handleDeleteToken)
+	protected.HandleFunc("GET /api/v1/alerts", s.handleGetAlerts)
+	protected.HandleFunc("PUT /api/v1/alerts", s.handleUpdateAlerts)
+	protected.HandleFunc("POST /api/v1/alerts/test", s.handleTestAlert)
+	protected.HandleFunc("GET /api/v1/system", s.handleSystem)
+	protected.HandleFunc("GET /api/v1/system/caddy/config", s.handleCaddyConfig)
+	protected.HandleFunc("POST /api/v1/system/caddy/push", s.handleCaddyPush)
+	protected.HandleFunc("POST /api/v1/system/caddy/start", s.handleCaddyStart)
+	protected.HandleFunc("POST /api/v1/system/caddy/stop", s.handleCaddyStop)
+	root.Handle("/api/v1/", s.requireAuth(protected))
+	root.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
+	})
+	if s.Web != nil {
+		root.Handle("/", s.Web)
+	} else {
+		root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	}
+	return s.recoverer(s.securityHeaders(s.requestLog(root)))
+}
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.allowRequest(r) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "request rate limit exceeded")
+			return
+		}
+		user, err := s.Auth.Authenticate(r)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "login required")
+			return
+		}
+		if err := s.Auth.CheckCSRF(r, user); err != nil {
+			writeError(w, http.StatusForbidden, "csrf", "invalid csrf token")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+	})
+}
+
+func (s *Server) allowRequest(r *http.Request) bool {
+	key := r.RemoteAddr
+	if x := r.Header.Get("X-Forwarded-For"); x != "" {
+		key = strings.TrimSpace(strings.Split(x, ",")[0])
+	}
+	s.rateMu.Lock()
+	defer s.rateMu.Unlock()
+	if s.rates == nil {
+		s.rates = map[string]*rateBucket{}
+	}
+	now := time.Now()
+	b := s.rates[key]
+	if b == nil {
+		b = &rateBucket{tokens: 60, last: now}
+		s.rates[key] = b
+	}
+	b.tokens += now.Sub(b.last).Seconds()
+	if b.tokens > 60 {
+		b.tokens = 60
+	}
+	b.last = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+func userFrom(r *http.Request) *auth.User {
+	u, _ := r.Context().Value(userKey).(*auth.User)
+	return u
+}
+
+func (s *Server) allowedStack(u *auth.User, name string) bool {
+	if u == nil {
+		return false
+	}
+	if u.Role == "admin" || len(u.StackScope) == 0 {
+		return true
+	}
+	for _, v := range u.StackScope {
+		if v == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) requireStackAccess(w http.ResponseWriter, r *http.Request, id int64) (*store.Stack, bool) {
+	st, err := s.Store.GetStack(r.Context(), id)
+	if err != nil {
+		writeStackError(w, err)
+		return nil, false
+	}
+	if !s.allowedStack(userFrom(r), st.Name) {
+		writeError(w, http.StatusForbidden, "forbidden", "token is not scoped to this stack")
+		return nil, false
+	}
+	return st, true
+}
+
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (*auth.User, bool) {
+	u := userFrom(r)
+	if u == nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "login required")
+		return nil, false
+	}
+	if u.Role != "admin" {
+		writeError(w, http.StatusForbidden, "forbidden", "admin role required")
+		return nil, false
+	}
+	return u, true
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "time": time.Now().UTC()})
+}
+
+func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.Store.Ping(); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "db_unavailable", err.Error())
+		return
+	}
+	caddyStatus := "unknown"
+	if err := s.Caddy.Status(ctx); err == nil {
+		caddyStatus = "online"
+	} else {
+		caddyStatus = "offline"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ready", "database": "ok", "caddy": caddyStatus})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	user, err := s.Auth.Login(w, r, strings.TrimSpace(in.Username), in.Password)
+	if err != nil {
+		if errors.Is(err, auth.ErrRateLimited) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts, try again later")
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": user, "csrf_token": user.CSRF})
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	writeJSON(w, http.StatusOK, map[string]any{"user": u, "csrf_token": u.CSRF})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	s.Auth.Logout(w, r, userFrom(r))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		OldPassword string `json:"old_password"`
+		NewPassword string `json:"new_password"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if err := s.Auth.ChangePassword(r, userFrom(r), in.OldPassword, in.NewPassword); err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			writeError(w, http.StatusBadRequest, "invalid_old_password", "old password is incorrect")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "password_change_failed", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	counts, err := s.Store.DashboardCounts(ctx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "dashboard_failed", err.Error())
+		return
+	}
+	caddyStatus := "offline"
+	caddyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := s.Caddy.Status(caddyCtx); err == nil {
+		caddyStatus = "online"
+	}
+	certs, _ := s.Store.ListCertificates(ctx)
+	sites, _ := s.Store.ListSites(ctx)
+	stacks, _ := s.Store.ListStacks(ctx)
+	recent, _ := s.Store.ListDeployments(ctx, 0, 5)
+	stackNames := map[int64]string{}
+	for _, st := range stacks {
+		stackNames[st.ID] = st.Name
+	}
+	type deploymentView struct {
+		store.Deployment
+		StackName string `json:"stack_name"`
+	}
+	recentView := make([]deploymentView, 0, len(recent))
+	for _, d := range recent {
+		recentView = append(recentView, deploymentView{Deployment: d, StackName: stackNames[d.StackID]})
+	}
+	attention := []map[string]any{}
+	for _, c := range certs {
+		days := int(math.Ceil(time.Until(c.NotAfter).Hours() / 24))
+		if c.NotAfter.Before(time.Now()) {
+			attention = append(attention, map[string]any{
+				"type": "certificate", "severity": "critical", "title": "证书已过期",
+				"detail": fmt.Sprintf("%s 已过期", c.Name), "target": "/system/certificates",
+			})
+			continue
+		}
+		if days <= 30 {
+			severity := "warning"
+			if days <= 7 {
+				severity = "critical"
+			}
+			attention = append(attention, map[string]any{
+				"type": "certificate", "severity": severity, "title": "证书临期",
+				"detail": fmt.Sprintf("%s 将在 %d 天后到期", c.Name, days), "target": "/system/certificates",
+			})
+		}
+	}
+	for _, st := range stacks {
+		if st.Status == "degraded" || st.Status == "failed" {
+			attention = append(attention, map[string]any{
+				"type": "stack", "severity": "critical", "title": "Stack 异常",
+				"detail": st.Name + " 状态为 " + st.Status, "target": "/stacks/" + st.Name,
+			})
+		}
+	}
+	if caddyStatus != "online" {
+		attention = append(attention, map[string]any{
+			"type": "caddy", "severity": "warning", "title": "Caddy 不可达",
+			"detail": "无法连接 Caddy Admin socket，站点配置暂未生效", "target": "/system/settings",
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"counts":             counts,
+		"sites":              sites,
+		"caddy":              map[string]any{"status": caddyStatus, "panel_host": s.Config.Caddy.PanelHost},
+		"engine_available":   s.Stacks.Engine != nil,
+		"queue":              0,
+		"attention":          attention,
+		"recent_deployments": recentView,
+		"certificates": map[string]any{
+			"total": counts.Certificates, "expiring": counts.CertsExpiring, "expired": counts.CertsExpired,
+		},
+		"generated_at": time.Now().UTC(),
+	})
+}
+
+func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	caddyStatus := "offline"
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.Caddy.Status(ctx); err == nil {
+		caddyStatus = "online"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version":               Version,
+		"uptime_seconds":        int(time.Since(s.Start).Seconds()),
+		"panel_host":            s.Config.Caddy.PanelHost,
+		"panel_upstream":        s.Config.Caddy.PanelUpstream,
+		"caddy_socket":          s.Config.Caddy.AdminSocket,
+		"caddy_status":          caddyStatus,
+		"data_dir":              s.Config.Data.Dir,
+		"db_path":               s.Config.Data.DBPath,
+		"stacks_root":           s.Config.Stacks.Root,
+		"certs_dir":             s.Config.Caddy.CertsDir,
+		"host_root":             s.Config.HostRoot,
+		"host_data_dir":         s.Config.HostDataDir,
+		"host_stacks_root":      s.Config.HostStacksRoot,
+		"host_caddy_root":       s.Config.HostCaddyRoot,
+		"host_caddy_admin":      s.Config.HostCaddyAdmin,
+		"host_caddy_certs":      s.Config.HostCaddyCerts,
+		"global_concurrency":    s.Config.Deploy.GlobalConcurrency,
+		"auto_rollback_default": s.Config.Deploy.AutoRollbackDefault,
+	})
+}
+
+func (s *Server) handleStackLogs(w http.ResponseWriter, r *http.Request) {
+	if s.Logs == nil {
+		writeError(w, http.StatusNotImplemented, "logs_unavailable", "Docker log source is not available")
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid stack id")
+		return
+	}
+	st, ok := s.requireStackAccess(w, r, id)
+	if !ok {
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "stream_unsupported", "streaming not supported")
+		return
+	}
+	tail := r.URL.Query().Get("tail")
+	if tail == "" {
+		tail = "200"
+	}
+	stream, err := s.Logs.Get(r.Context(), st.Name, tail)
+	if err != nil {
+		writeError(w, http.StatusNotImplemented, "logs_unavailable", err.Error())
+		return
+	}
+	after := int64(0)
+	if v := r.Header.Get("Last-Event-ID"); v != "" {
+		_, _ = fmt.Sscanf(v, "%d", &after)
+	}
+	history, ch, unsubscribe := stream.Subscribe(after)
+	defer unsubscribe()
+	defer s.Logs.Release(st.Name, stream)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	for _, line := range history {
+		if err := logs.SSE(w, line); err != nil {
+			return
+		}
+	}
+	flusher.Flush()
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+			_, _ = io.WriteString(w, ": ping\n\n")
+			flusher.Flush()
+		case line := <-ch:
+			if err := logs.SSE(w, line); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleStackTerminal(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if s.Terminal == nil {
+		writeError(w, http.StatusNotImplemented, "terminal_unavailable", "Docker terminal is not available")
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid stack id")
+		return
+	}
+	st, ok := s.requireStackAccess(w, r, id)
+	if !ok {
+		return
+	}
+	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool {
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return true
+		}
+		u, err := url.Parse(origin)
+		return err == nil && u.Host == r.Host
+	}}
+	ws, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.Close()
+	if err := s.Terminal.Attach(r.Context(), st.Name, r.PathValue("service"), ws); err != nil {
+		_ = ws.WriteMessage(websocket.TextMessage, []byte("\r\n[terminal error] "+err.Error()+"\r\n"))
+	}
+}
+
+func (s *Server) handleCaddyStart(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if s.CaddyCtl == nil {
+		writeError(w, http.StatusNotImplemented, "docker_unavailable", "Docker is not available")
+		return
+	}
+	if err := s.CaddyCtl.Start(r.Context()); err != nil {
+		writeError(w, http.StatusBadGateway, "caddy_start_failed", err.Error())
+		return
+	}
+	if err := s.Caddy.Push(r.Context()); err != nil {
+		s.emitCaddyPushFailed(r.Context(), err)
+		writeError(w, http.StatusBadGateway, "caddy_push_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "running"})
+}
+
+func (s *Server) handleCaddyStop(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if s.CaddyCtl == nil {
+		writeError(w, http.StatusNotImplemented, "docker_unavailable", "Docker is not available")
+		return
+	}
+	if err := s.CaddyCtl.Stop(r.Context()); err != nil {
+		writeError(w, http.StatusBadGateway, "caddy_stop_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "stopped"})
+}
+
+func (s *Server) handleCaddyConfig(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	cfg, err := s.Caddy.Preview(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "caddy_config_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"config": json.RawMessage(cfg)})
+}
+
+func (s *Server) handleCaddyPush(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if err := s.Caddy.Push(r.Context()); err != nil {
+		s.emitCaddyPushFailed(r.Context(), err)
+		writeError(w, http.StatusBadGateway, "caddy_push_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) emitCaddyPushFailed(ctx context.Context, err error) {
+	if s.Alerts == nil {
+		return
+	}
+	_ = s.Alerts.Emit(ctx, alerts.Event{Type: alerts.EventCaddyPushFailed, DedupeKey: "global", Data: map[string]any{"error": err.Error()}})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if v != nil {
+		_ = json.NewEncoder(w).Encode(v)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "invalid JSON body")
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "invalid_json", "body must contain one JSON object")
+		return errors.New("multiple json values")
+	}
+	return nil
+}
+
+func pathID(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (s *Server) requestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			s.Logger.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())
+		}
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, http.ErrNotSupported
+	}
+	return h.Hijack()
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.Logger.Error("panic", "error", rec, "path", r.URL.Path)
+				writeError(w, http.StatusInternalServerError, "internal", "internal server error")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+var Version = "dev"
+
+func parseExpiry(v string) *time.Time {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+func checksum(v string) string {
+	sum := sha256.Sum256([]byte(v))
+	return hex.EncodeToString(sum[:])
+}

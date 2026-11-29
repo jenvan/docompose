@@ -1,0 +1,10 @@
+.DS_Store
+.env
+config.yaml
+/data/
+/stacks/
+/caddy/
+/web/node_modules/
+/internal/web/dist/
+*.log
+/docompose

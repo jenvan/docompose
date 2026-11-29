@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html, body, #app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0b0d10;
+  color: #e4e4e7;
+}
+
+::selection {
+  background: rgba(94, 234, 212, 0.25);
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-edge bg-panel;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-zinc-950 hover:bg-teal-300;
+  }
+  .btn-ghost {
+    @apply btn border border-edge bg-transparent text-zinc-300 hover:border-zinc-500 hover:text-white;
+  }
+  .btn-danger {
+    @apply btn border border-red-900/60 bg-red-950/30 text-red-300 hover:bg-red-900/40;
+  }
+  .input {
+    @apply w-full rounded-lg border border-edge bg-ink px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/70;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-500;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-full border border-edge bg-ink px-2 py-0.5 font-mono text-[11px] text-zinc-400;
+  }
+  .muted {
+    @apply text-sm text-zinc-500;
+  }
+}

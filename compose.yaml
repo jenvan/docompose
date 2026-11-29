@@ -1,0 +1,68 @@
+name: docompose
+
+services:
+  docompose:
+    build:
+      context: .
+      args:
+        VERSION: ${DOCOMPOSE_VERSION:-dev}
+    container_name: docompose
+    restart: unless-stopped
+    environment:
+      DOCOMPOSE_HTTP_ADDR: ":8080"
+      DOCOMPOSE_DATA_DIR: "/data"
+      DOCOMPOSE_DB_PATH: "/data/docompose.db"
+      DOCOMPOSE_STACKS_ROOT: "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/stacks"
+      DOCOMPOSE_ROOT: "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}"
+      DOCOMPOSE_LEGO_IMAGE: "${DOCOMPOSE_LEGO_IMAGE:-goacme/lego@sha256:01d6d764dec61ca9d39f43320657c5652106e9d9f326bde6d402c4853451a40b}"
+      DOCOMPOSE_CERTS_DIR: "/certs"
+      DOCOMPOSE_PANEL_HOST: "${DOCOMPOSE_PANEL_HOST:-}"
+      DOCOMPOSE_PANEL_UPSTREAM: "${DOCOMPOSE_PANEL_UPSTREAM:-docompose:8080}"
+      DOCOMPOSE_CADDY_CONTAINER: "docompose-caddy"
+      DOCOMPOSE_SECURE_COOKIE: "true"
+      DOCOMPOSE_GLOBAL_CONCURRENCY: "${DOCOMPOSE_GLOBAL_CONCURRENCY:-1}"
+      APP_SECRET_KEY: "${APP_SECRET_KEY:?set APP_SECRET_KEY}"
+      DOCOMPOSE_ADMIN_USERNAME: "${DOCOMPOSE_ADMIN_USERNAME:-admin}"
+      DOCOMPOSE_ADMIN_PASSWORD: "${DOCOMPOSE_ADMIN_PASSWORD:-}"
+      CADDY_ADMIN_SOCKET: "/caddy-admin/admin.sock"
+      DOCKER_HOST: "unix:///var/run/docker.sock"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/stacks:${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/stacks"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/data:/data"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/admin:/caddy-admin"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/certs:/certs"
+    ports:
+      - "127.0.0.1:${DOCOMPOSE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - docompose-edge
+
+  caddy:
+    image: "${CADDY_IMAGE:?set CADDY_IMAGE to a pinned image}"
+    container_name: docompose-caddy
+    restart: unless-stopped
+    command: ["caddy", "run", "--resume"]
+    environment:
+      CADDY_ADMIN: "unix//caddy-admin/admin.sock"
+    volumes:
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/data:/data"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/config:/config"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/admin:/caddy-admin"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/certs:/certs:ro"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - docompose-edge
+
+networks:
+  docompose-edge:
+    name: docompose-edge

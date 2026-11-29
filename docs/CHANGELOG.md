@@ -1,0 +1,85 @@
+# Changelog
+
+本项目的重要变更记录在此文件；新条目置顶，格式参考 Keep a Changelog。
+
+## 2026-11-29
+
+### Added
+
+- 新增 GitHub Actions workflow：PR/主线测试与 vet、前端构建、linux amd64/arm64 二进制及 sha256、GHCR 双架构容器镜像；`v*` tag 自动创建 GitHub Release。
+- 新增 [构建与发布](RELEASE.md) 文档；README 增加 CI/发布入口。
+- 按 service 填 tag 部署：`tags` 只传 tag，后端从 compose 当前 image 推导 repository；每个 service 独立，支持同镜像不同 tag；按钮移到概览每个 service 行。
+- Stack 编排页：合并 Compose/.env，左侧文件列表（含 config.yaml 等），右侧切换编辑；文件 API 支持列表/读取/保存，compose/env 保存仍生成修订。
+- Stack 历史“查看变更”改为 deployment 级快照对比，回滚记录显示回滚前后差异；改为左右双栏 compose/.env 对比。
+- 容器部署引擎状态移到首页 Dashboard，作为全局状态。
+- Stack 概览的“容器部署引擎”状态移到首页 Dashboard，按全局 Docker Engine 展示，不再在每个 Stack 重复。
+- `POST /stacks/{id}/deploy` 支持 `tags` 覆盖，只填 service 的 tag；后端从 compose 当前镜像推导仓库，不改 compose.yaml；多 service Stack 可只传一个 service。
+- CI 文档补充 GitHub Actions 示例、仅改镜像 tag 的调用方式、compose 更新方式和回滚流程。
+- Stack 历史页统一右侧操作区；新增镜像变更摘要、修订与当前 unified diff、回滚确认中的目标 revision/digest。
+- 证书页：上传按钮移到证书池标题右侧；“证书池”只展示 Docompose 管理的非 Caddy 生成证书（手动/API 上传 + 自动 lego）；新增证书重命名、公钥 PEM 查看/导出；多域名证书显示 SAN 数量和全部域名；私钥仍不可查看/导出。
+- 自动证书任务支持编辑任务名称和启用状态；修改名称不会重置已有下次执行时间，暂停后重新启用才会重新进入调度。
+- 修正 wildcard 文案：描述为“只匹配一个 DNS label”，明确 `*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`。
+- 新增 `AGENTS.md`，固化部署根、配置优先级、单端口/静态资源/SPA、容器路径、Caddy、安全、测试和文档更新规则。
+- 新增管理员登录：单管理员账号/密码、Argon2id、服务端会话、CSRF、登录限流、改密失效旧会话。
+- 新增面板系统路由（单个面板域名，来自配置、不进入站点表），全量推送时保留，支持管理面远程 HTTPS 访问。
+- 新增 `Idempotency-Key` 落库去重、镜像 digest 记录、健康事件 watcher、SSE 序号/断线续传/gap 标记。
+- 新增数据表设计：`admin_users`、`admin_sessions`、`idempotency_keys`、`site_domains`、`certificates`，并补充 `stacks.auto_rollback`、`deployments.image_digests`、`stacks.sort_order`、`sites.name`、`sites.sort_order`。
+- 新增配置分层与启动基础设施边界：后台 allowlist、环境变量、`.env`、`config.yaml`、`config.default.yaml`、代码默认值的优先级；面板路由只读、不进入站点表。
+- 新增 Adopt/外部修改 checksum 检测、MVP 仅拉取镜像、SQLite `.backup` 与 `data/`/`stacks/`/`caddy/`/密钥备份流程。
+- 新增前端选型：Vue 3 + Vite + TypeScript + Tailwind CSS。
+- 新增概览 Dashboard：KPI、需要关注、最近部署、快捷操作，默认首页，15s 刷新。
+- 站点二级菜单改为名称 + 主域名小字 + 别名数；一个站点支持主域名 + 多个精确别名；Stacks/Sites 列表支持拖拽排序并落库，过滤态禁用、`409` 冲突刷新。
+- 补充域名/TLS 当前边界：仅精确域名（主域名 + 别名）自动 HTTPS；面板单 host；未匹配 HTTP 404、HTTPS 无证书 TLS 失败；泛域名站点不做。
+- 新增全局手动证书池：系统 > 证书上传/轮换/删除 cert+key；私钥 `0600`；Caddy `load_files` 加载；覆盖域名不再自动签发；admin Token API；UI 到期提示与 `certificate.expiring` Webhook（30/7/1 天/过期，按证书+阈值去重）。
+- 新增管理端方案 B：64px 图标栏（概览/Stacks/站点/系统）+ 上下文面板（Stacks/Sites 列表 + 系统二级菜单）+ 内容区；系统下放 API Token、告警、系统设置；吸收 Dockge 的状态点、新建/扫描、上下文日志/终端和实时反馈。
+- 实现 Go 后端：配置分层、SQLite 迁移、Argon2id 管理员会话/CSRF/限流、Token、站点/别名/排序、手动证书池与到期扫描、Caddy 全量配置构建与 Admin Unix socket 推送、Dashboard、Webhook、Stack 文件/修订、Compose SDK 部署/停止/启动/回滚。
+- 实现 Vue 3 + Vite + TypeScript + Tailwind 管理端：登录、概览、Stacks、站点、证书、Token、告警、系统设置，方案 B 布局与拖拽排序。
+- 新增根 `Dockerfile`、`compose.yaml`、`.env.example`、`Makefile`、`.dockerignore`、`.gitignore`；Caddy 使用固定镜像变量与 `--resume` 自举。
+- 新增后端单元/集成测试：配置、认证、Caddy JSON、证书解析/上传/轮换、站点校验、Stack 修订/部署、Webhook 签名/冷却、API 主链路、SPA fallback。
+- 补 Caddy 启动/停止容器控制 API 与系统设置入口；Docker 不可用时部署接口返回 `engine_unavailable`。
+- 实现 Stack 目录扫描/Adopt、仪表盘最近部署、SSE 多容器日志合并（环形缓冲/Last-Event-ID）与 Docker exec WebSocket 终端；前端补日志/终端页签。
+- 实现 Docker health watcher（unhealthy → Stack degraded，恢复后 healthy）、部署 `Idempotency-Key` 落库去重、启动时恢复中断部署、Caddy 证书失败日志的尽力告警。
+- 补 API Token 的 `stack_scope` 执行、受保护 API 限流、`APP_SECRET_KEY_FILE` / `DOCOMPOSE_ADMIN_PASSWORD_FILE` secret file 读取。
+- 用 Kiri+Docker Engine API 完成真实联调：Compose 部署/停止、Caddy 容器、面板 HTTPS、站点 HTTPS、手动证书上传与 Caddy 实际签发证书指纹一致；Caddy 镜像固定到 `caddy:2.10.0-alpine@sha256:ae4458638da8e1a91aafffb231c5f8778e964bca650c8a8cb23a7e8ac557aa3c`。
+- 公网 Debian 测试机完成真实 `docker compose up -d --build`：Docker 29.10.1、Let's Encrypt 签发 `ops/app/kb.zhuli.net`、Caddy 重启恢复、HTTP 404/未知 HTTPS TLS 失败、SSE 日志与 WebSocket 终端均已验证。
+- 修复请求日志中间件未透传 `http.Flusher`/`http.Hijacker` 导致 SSE `stream_unsupported` 与 WebSocket 升级失败的问题。
+- 修复 Stack 详情概览 `auto_rollback` 读取错误：API 的 stack 字段是扁平结构，前端不再按嵌套 stack 解引用。
+- 修复 Token/证书等空列表返回 `null` 导致页面 `Cannot read properties of null (reading 'length')`；后端空列表统一返回 `[]`，前端兜底。
+- 终端改用 xterm.js + FitAddon，支持 ANSI、窗口自适应和 Docker exec resize；后端识别 resize 控制消息。
+- 系统设置路径区区分宿主机 `DOCOMPOSE_ROOT` 与容器内挂载路径，并说明 `.env`/`config.yaml` 与 compose 同目录。
+- 手动证书上传/轮换/删除后异步重启 Caddy，清空同域名自动证书缓存；公网验证上传证书指纹生效、删除后自动证书恢复。
+- 公网测试补充 `test1/test2/test3.zhuli.net` 多别名、Token API（admin/viewer 权限）、证书上传/轮换/删除、SSE、xterm 终端和路径展示回归。
+- 新增 wildcard site：`kind=wildcard`、单 label `*.example.com`、根域全局唯一、无别名；Caddy 路由面板 > 精确 > 更具体 wildcard > 更宽 wildcard > 404，精确域名优先。
+- 自动证书任务补充腾讯云 CAM/阿里云 RAM 权限错误的中文可操作提示；`AuthFailure.UnauthorizedOperation` 不再只显示原始 SDK 错误。
+- 真实腾讯云 DNSPod 联调成功：`*.test.zhuli.net` 通过 Let's Encrypt DNS-01 签发；Caddy 使用证书路由 `foo.test.zhuli.net` 返回 200。补充 provider propagation timeout 300 秒和 NXDOMAIN 可操作提示。
+- 新增自动泛域名证书任务：Docompose 内建调度器通过 Docker SDK 运行官方 `goacme/lego` 一次性容器；DNS 凭据 AES-GCM 加密存 SQLite；阿里云/腾讯云 + 可选 Cloudflare/GoDaddy；首次 run/后续 renew；成功后进证书池并推送 Caddy。
+- Caddy 保持官方 `caddy:2.10.0-alpine`，不引入自定义 DNS 插件镜像；`DOCOMPOSE_LEGO_IMAGE` 固定官方 lego 镜像。
+- wildcard 公网验证：自签 `*.wildtest.zhuli.net` 证书路由 200；精确 `www.wildtest.zhuli.net` 覆盖 wildcard（502 上游测试），确认优先级。
+- 修复 Caddy 容器重建后未重新接入业务 Stack 网络导致站点 502；启动时自动对所有已存在 Stack 重连 Caddy。
+- Stack 详情新增 service 列表（镜像/状态/health/副本/端口/容器）；Stacks 列表显示 service 数量；日志按 service 筛选；终端改为 service 下拉。
+- 回滚改为按选中的历史成功 deployment 执行，修复 `deployment_id` 被忽略的问题；部署记录每个 service 的 RepoDigest，回滚生成临时 Compose override 固定镜像；回滚前保存 `pre_rollback` 快照。
+- 站点上游改为 Stack/Service/Port 结构化选择，服务端校验 compose 声明和端口；宿主机上游仍为 host:port。
+- 站点详情新增概览/选项/Config 页签；新增 TLS auto/internal/off、HTTP 跳转、HSTS、www、streaming、连接/响应头超时、请求体上限、gzip/zstd、安全响应头；新增 Caddy 全量配置只读预览。
+- 新增 `docs/ROADMAP.md`：完整列出 PRD 二期候选（Git 源、Caddyfile 导入、配置自愈、证书 Activity、审计、资源监控、Socket Proxy、env 加密、站点反代增强、Stack 依赖/健康编排、env 表格等），待用户选择优先级；service 级操作暂缓。
+- API Token 撤销语义调整为暂停/恢复/永久删除；暂停期间 Bearer 返回 401；新增 `docs/API.md` 供 CI 自动部署接入。
+- 告警事件列表补充逐项说明，证书到期说明移动到 `certificate.expiring` 事件行内。
+- 系统设置明确密码存放位置与修改后立即生效、无需重启；部署引擎文案补充 Docker 可用性和 engine_unavailable 的边界。
+
+### Changed
+
+- PRD 升级到 v1.2，TAD 升级到 v1.1。
+- Caddy 由 host 网络改为 bridge `docompose-edge`，动态接入业务 Stack 网络；宿主上游映射为 `host.docker.internal`。
+- Caddy Admin API 统一走 Unix socket，补充 `CADDY_ADMIN` 引导、autosave 路径、启动重推和首次推送自举。
+- 业务 Stack 目录改为宿主机/容器同绝对路径挂载，修复 Compose SDK 相对 bind mount/build context 问题。
+- 管理面入口改为 Caddy 系统路由 + `127.0.0.1:8080` break-glass。
+- MVP 阶段 Stack `.env` 明确为明文 `0600` 存储并脱敏，不加密；Webhook headers/HMAC 仍用 `APP_SECRET_KEY` 派生密钥加密。
+- 部署入口统一到根 `compose.yaml`；Caddy 版本通过 `CADDY_IMAGE` 固定；补充 Compose SDK 精确版本。
+- Caddy 数据/配置/admin socket 改为 `${DOCOMPOSE_ROOT}/caddy/` 下的 bind mount，便于备份。
+- 明确 MVP 只拉取镜像、不在面板内构建；私有镜像通过只读挂载 Docker config 提供。
+- 证书状态改为尽力展示；完整证书/Activity 视图放二期。
+
+### Removed
+
+- 移除 Caddy host 网络方案。
+- 移除 MVP 中 Stack `.env` 加密和 age 密钥方案。
+- 移除 `deploy/docker-compose.yml` 作为部署入口的写法。

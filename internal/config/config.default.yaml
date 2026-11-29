@@ -1,0 +1,30 @@
+http:
+  addr: ":8080"
+  secure_cookie: true
+
+data:
+  dir: "/data"
+
+stacks:
+  root: "/stacks"
+
+caddy:
+  admin_socket: "/caddy-admin/admin.sock"
+  panel_host: ""
+  panel_upstream: "docompose:8080"
+  certs_dir: "/certs"
+  container_name: "docompose-caddy"
+
+docker:
+  host: "unix:///var/run/docker.sock"
+
+lego:
+  image: "goacme/lego@sha256:01d6d764dec61ca9d39f43320657c5652106e9d9f326bde6d402c4853451a40b"
+
+deploy:
+  global_concurrency: 1
+  auto_rollback_default: true
+
+alerts:
+  timeout: "10s"
+  cooldown: "5m"

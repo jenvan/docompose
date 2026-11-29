@@ -1,0 +1,285 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api, formatDate, type Certificate, type Site, type SiteOptions, type Stack, type StackService } from '../lib/api'
+import { refreshSites, refreshStacks, siteById, useWorkspace } from '../lib/workspace'
+
+const route = useRoute()
+const router = useRouter()
+const { state } = useWorkspace()
+const site = ref<Site | null>(null)
+const certs = ref<Certificate[]>([])
+const services = ref<StackService[]>([])
+const error = ref('')
+const saving = ref(false)
+const configError = ref('')
+const caddyConfig = ref('')
+const tab = ref<'overview' | 'options' | 'config'>('overview')
+
+const defaultOptions: SiteOptions = {
+  tls_mode: 'auto', http_redirect: true, hsts: false, www_redirect: false, streaming: true,
+  connect_timeout: '', response_header_timeout: '', max_body_bytes: 0, compression: 'none',
+  security_headers: false,
+}
+
+const form = reactive({
+  name: '', kind: 'exact' as 'exact' | 'wildcard', primary: '', aliases: '', upstream_type: 'service', upstream: '',
+  stack_id: null as number | null, service_name: '', service_port: 0,
+  enabled: true, options: { ...defaultOptions } as SiteOptions,
+})
+const id = computed(() => Number(route.params.id))
+const coveringCerts = computed(() => certs.value.filter((c) => coversSite(c, site.value)))
+const selectedService = computed(() => services.value.find((s) => s.name === form.service_name))
+const portOptions = computed(() => {
+  const out = new Set<number>()
+  for (const p of selectedService.value?.ports || []) out.add(p.target)
+  for (const p of selectedService.value?.expose || []) out.add(p)
+  return [...out]
+})
+
+function covers(domain: string, sans: string[]) {
+  const d = domain.toLowerCase()
+  return sans.some((san) => {
+    san = san.toLowerCase()
+    if (san === d) return true
+    if (san.startsWith('*.')) {
+      const suffix = san.slice(1)
+      return d.endsWith(suffix) && d.split('.').length === suffix.split('.').length
+    }
+    return false
+  })
+}
+function coversSite(c: Certificate, s: Site | null) {
+  if (!s) return false
+  return s.domains.some((d) => covers(d.domain, c.sans))
+}
+
+async function stackServices(stackID: number | null) {
+  if (!stackID) { services.value = []; return }
+  try {
+    const data = await api.get<{ services: StackService[] }>(`/stacks/${stackID}/services`)
+    services.value = data.services || []
+  } catch {
+    services.value = []
+  }
+}
+
+async function load() {
+  error.value = ''
+  try {
+    if (!state.loaded) await refreshStacks()
+    let s = siteById(id.value)
+    if (!s) { await refreshSites(); s = siteById(id.value) }
+    if (!s) throw new Error('站点不存在')
+    site.value = s
+    form.name = s.name
+    form.kind = s.kind || 'exact'
+    form.primary = s.primary_domain
+    form.aliases = s.aliases.join('\n')
+    form.upstream_type = s.upstream_type
+    form.upstream = s.upstream
+    form.stack_id = s.stack_id || null
+    form.service_name = s.service_name || ''
+    form.service_port = s.service_port || 0
+    form.enabled = s.enabled
+    form.options = { ...defaultOptions, ...(s.options || {}) }
+    await stackServices(form.stack_id)
+    if (!form.service_name && services.value.length) {
+      form.service_name = services.value[0].name
+    }
+    if (!form.service_port) {
+      form.service_port = selectedService.value?.ports[0]?.target || 0
+    }
+    try {
+      certs.value = (await api.get<{ certificates: Certificate[] }>('/certificates')).certificates || []
+    } catch {
+      certs.value = []
+    }
+    caddyConfig.value = ''
+    configError.value = ''
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+async function onStackChange() {
+  form.service_name = ''
+  form.service_port = 0
+  await stackServices(form.stack_id)
+  if (services.value.length) {
+    form.service_name = services.value[0].name
+    form.service_port = services.value[0].ports[0]?.target || 0
+  }
+}
+
+async function loadConfig() {
+  configError.value = ''
+  try {
+    const data = await api.get<{ config: unknown }>('/system/caddy/config')
+    caddyConfig.value = JSON.stringify(data.config, null, 2)
+  } catch (err) {
+    configError.value = (err as Error).message
+  }
+}
+
+async function save() {
+  if (!site.value) return
+  if (form.upstream_type === 'service' && (!form.stack_id || !form.service_name || !form.service_port)) {
+    error.value = 'Stack 服务上游必须选择 Stack、Service 和端口'
+    return
+  }
+  saving.value = true
+  error.value = ''
+  try {
+    const aliases = form.aliases.split(/[\n,]/).map((v) => v.trim()).filter(Boolean)
+    await api.put(`/sites/${site.value.id}`, {
+      name: form.name.trim(), kind: form.kind, primary_domain: form.primary.trim(), aliases: form.kind === 'wildcard' ? [] : aliases,
+      upstream_type: form.upstream_type, upstream: form.upstream.trim(),
+      stack_id: form.stack_id, service_name: form.service_name, service_port: form.service_port,
+      options: form.options, enabled: form.enabled,
+    })
+    await refreshSites()
+    await load()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove() {
+  if (!site.value || !window.confirm(`删除站点「${site.value.name}」？Caddy 配置会同步更新。`)) return
+  try {
+    await api.del(`/sites/${site.value.id}`)
+    await refreshSites()
+    router.push('/sites')
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+onMounted(load)
+watch(id, load)
+watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
+</script>
+
+<template>
+  <div>
+    <div class="mb-6">
+      <router-link to="/sites" class="text-xs text-zinc-500 hover:text-accent">← 返回站点</router-link>
+      <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2"><h1 class="text-2xl font-semibold text-white">{{ site?.name }}</h1><span class="chip">{{ site?.enabled ? '已启用' : '已停用' }}</span></div>
+          <p class="mt-1 font-mono text-xs text-zinc-500">{{ site?.primary_domain }}</p>
+        </div>
+        <div class="flex gap-2">
+          <a v-if="site && site.kind !== 'wildcard'" :href="`https://${site.primary_domain}`" target="_blank" rel="noreferrer" class="btn-ghost">打开站点</a>
+          <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存' }}</button>
+          <button class="btn-danger" @click="remove">删除</button>
+        </div>
+      </div>
+    </div>
+
+    <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
+
+    <div class="mb-5 flex gap-1 border-b border-edge">
+      <button v-for="t in [['overview','概览'],['options','选项'],['config','Config']]" :key="t[0]" class="tab" :class="{ active: tab === t[0] }" @click="tab = t[0] as any">{{ t[1] }}</button>
+    </div>
+
+    <div v-if="tab === 'overview'" class="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+      <section class="card p-5">
+        <h2 class="text-sm font-medium text-white">站点配置</h2>
+        <form class="mt-4 space-y-4" @submit.prevent="save">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="block"><span class="label">名称</span><input v-model="form.name" class="input" required /></label>
+            <label class="block"><span class="label">类型</span><select v-model="form.kind" class="input"><option value="exact">精确域名</option><option value="wildcard">泛域名</option></select></label>
+          </div>
+          <label class="block"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app.example.com'" required /></label>
+          <label v-if="form.kind === 'exact'" class="block"><span class="label">别名（每行一个）</span><textarea v-model="form.aliases" class="input min-h-[96px] font-mono text-xs" /></label>
+          <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一个 DNS label：*.test.zhuli.net 匹配 foo.test.zhuli.net，不匹配 test.zhuli.net 或 a.b.test.zhuli.net；精确站点优先级更高。</p>
+          <div class="rounded-lg border border-edge bg-ink p-3">
+            <span class="label">上游</span>
+            <div class="mt-2 grid gap-3 sm:grid-cols-2">
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">类型</span><select v-model="form.upstream_type" class="input"><option value="service">Stack 服务</option><option value="host">宿主机服务</option></select></label>
+              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">Stack</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择 Stack</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
+              <label v-else class="block"><span class="mb-1 block text-[10px] text-zinc-500">地址</span><input v-model="form.upstream" class="input font-mono" placeholder="127.0.0.1:8080" /></label>
+              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">Service</span><select v-model="form.service_name" class="input"><option value="">选择 Service</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
+              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">容器端口</span><select v-if="portOptions.length" v-model.number="form.service_port" class="input"><option :value="0">选择端口</option><option v-for="p in portOptions" :key="p" :value="p">{{ p }}</option></select><input v-else v-model.number="form.service_port" type="number" min="1" max="65535" class="input font-mono" placeholder="8080" /></label>
+            </div>
+            <p v-if="form.upstream_type === 'service'" class="mt-2 text-[10px] text-zinc-500">实际上游：<span class="font-mono text-zinc-300">{{ form.service_name || '—' }}:{{ form.service_port || '—' }}</span>（Caddy 直接通过 Stack 网络访问容器端口，无需发布到宿主机）</p>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用站点</label>
+          <div class="flex justify-end"><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存修改' }}</button></div>
+        </form>
+      </section>
+
+      <div class="space-y-5">
+        <section class="card p-5">
+          <h2 class="text-sm font-medium text-white">域名</h2>
+          <div class="mt-3 flex flex-wrap gap-1.5">
+            <span v-for="d in site?.domains || []" :key="d.id" class="chip" :class="d.is_primary ? 'border-accent/40 text-accent' : ''">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 text-[9px] text-zinc-600">primary</span></span>
+          </div>
+          <p class="mt-3 text-xs text-zinc-600">所有域名必须精确、全局唯一，且不能与面板域名相同。</p>
+        </section>
+        <section class="card p-5">
+          <h2 class="text-sm font-medium text-white">证书覆盖</h2>
+          <p v-if="!coveringCerts.length" class="mt-3 text-sm text-zinc-500">没有手动证书覆盖；使用 Caddy 自动 HTTPS。</p>
+          <div v-else class="mt-3 space-y-2">
+            <div v-for="c in coveringCerts" :key="c.id" class="rounded-lg border border-edge bg-ink p-3">
+              <div class="flex items-center justify-between"><span class="text-sm text-zinc-200">{{ c.name }}</span><span class="text-[10px]" :class="c.status === 'expired' ? 'text-red-300' : c.status === 'expiring' ? 'text-amber-300' : 'text-emerald-300'">{{ c.status }}</span></div>
+              <p class="mt-1 text-xs text-zinc-600">到期 {{ formatDate(c.not_after) }} · {{ c.covered_sites }} 个站点</p>
+            </div>
+          </div>
+          <router-link to="/system/certificates" class="mt-3 inline-block text-xs text-accent hover:underline">管理证书 →</router-link>
+        </section>
+        <section class="card p-5">
+          <h2 class="text-sm font-medium text-white">推送状态</h2>
+          <p class="mt-3 text-xs text-zinc-500">最近推送：{{ formatDate(site?.last_push_at) }}</p>
+          <p v-if="site?.last_push_error" class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">{{ site.last_push_error }}</p>
+          <p v-else class="mt-2 text-xs text-emerald-300">最近一次推送成功</p>
+          <p v-if="site?.last_cert_event" class="mt-2 text-xs text-zinc-500">最近证书事件：{{ site.last_cert_event }}</p>
+        </section>
+      </div>
+    </div>
+
+    <div v-else-if="tab === 'options'" class="grid gap-5 lg:grid-cols-2">
+      <section class="card p-5">
+        <h2 class="text-sm font-medium text-white">TLS</h2>
+        <div class="mt-4 space-y-4">
+          <label class="block"><span class="label">TLS 模式</span><select v-model="form.options.tls_mode" class="input"><option value="auto">Let's Encrypt / 自动</option><option value="internal">Caddy internal CA</option><option value="off">HTTP only</option></select></label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.options.http_redirect" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" :disabled="form.options.tls_mode === 'off'" /> HTTP 自动跳转 HTTPS</label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.options.hsts" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" :disabled="form.options.tls_mode === 'off'" /> HSTS</label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.options.www_redirect" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 将 www 变体跳转到主域名</label>
+        </div>
+      </section>
+      <section class="card p-5">
+        <h2 class="text-sm font-medium text-white">代理行为</h2>
+        <div class="mt-4 space-y-4">
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.options.streaming" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 流式响应（SSE / WebSocket）</label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.options.security_headers" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 基础安全响应头</label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block"><span class="label">压缩</span><select v-model="form.options.compression" class="input"><option value="none">关闭</option><option value="gzip">gzip</option><option value="zstd">zstd</option></select></label>
+            <label class="block"><span class="label">最大请求体（字节，0 不限制）</span><input v-model.number="form.options.max_body_bytes" type="number" min="0" class="input font-mono" /></label>
+            <label class="block"><span class="label">连接超时</span><input v-model="form.options.connect_timeout" class="input font-mono" placeholder="5s" /></label>
+            <label class="block"><span class="label">响应头超时</span><input v-model="form.options.response_header_timeout" class="input font-mono" placeholder="30s" /></label>
+          </div>
+          <p class="text-[10px] text-zinc-500">超时格式如 <code class="font-mono">5s</code>、<code class="font-mono">1m</code>；修改后保存会重新推送 Caddy 配置。</p>
+        </div>
+      </section>
+    </div>
+
+    <section v-else class="card overflow-hidden">
+      <div class="flex items-center justify-between border-b border-edge px-4 py-3">
+        <div><h2 class="text-sm font-medium text-white">Caddy 配置</h2><p class="mt-1 text-[10px] text-zinc-600">当前期望状态生成的全量 JSON，只读</p></div>
+        <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="loadConfig">刷新</button>
+      </div>
+      <p v-if="configError" class="px-4 py-3 text-sm text-red-300">{{ configError }}</p>
+      <pre v-else class="max-h-[620px] overflow-auto bg-[#07090c] p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ caddyConfig || '加载中…' }}</pre>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.tab { @apply border-b-2 border-transparent px-3 py-2 text-sm text-zinc-500 hover:text-zinc-200; }
+.tab.active { @apply border-accent text-white; }
+</style>

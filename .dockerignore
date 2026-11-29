@@ -1,0 +1,12 @@
+.git
+.gitignore
+.DS_Store
+data
+stacks
+caddy
+.env
+config.yaml
+web/node_modules
+web/dist
+internal/web/dist
+*.log

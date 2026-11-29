@@ -1,0 +1,474 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api, formatDate, type Deployment, type Stack, type StackService } from '../lib/api'
+import LogsPanel from '../components/LogsPanel.vue'
+import TerminalPanel from '../components/TerminalPanel.vue'
+import { refreshStacks, stackByName, useWorkspace } from '../lib/workspace'
+
+type Detail = Stack & { compose: string; env: string; env_masked: boolean; engine_available?: boolean }
+type Revision = { id: number; reason: string; compose_checksum: string; env_checksum: string; created_at: string }
+type StackFile = { name: string; size: number }
+
+const route = useRoute()
+const router = useRouter()
+const { state } = useWorkspace()
+const detail = ref<Detail | null>(null)
+const revisions = ref<Revision[]>([])
+const deployments = ref<Deployment[]>([])
+const services = ref<StackService[]>([])
+const tab = ref<'overview' | 'orchestration' | 'history' | 'logs' | 'terminal'>('overview')
+const files = ref<StackFile[]>([])
+const activeFile = ref('compose.yaml')
+const fileContent = ref('')
+const fileLoading = ref(false)
+const fileSaving = ref(false)
+const fileError = ref('')
+const autoRollback = ref(true)
+const error = ref('')
+const notice = ref('')
+const saving = ref(false)
+const deploying = ref(false)
+const rollingBack = ref<number | null>(null)
+const selectedService = ref('')
+const diffTitle = ref('')
+const diffBefore = ref('')
+const diffAfter = ref('')
+const diffBeforeEnv = ref('')
+const diffAfterEnv = ref('')
+const diffLoading = ref(false)
+const diffError = ref('')
+const tagInputs = reactive<Record<string, string>>({})
+const tagDeploying = ref('')
+
+const name = computed(() => String(route.params.name || ''))
+const stack = computed(() => stackByName(name.value) || detail.value || undefined)
+const runningServices = computed(() => services.value.filter((s) => s.state === 'running').length)
+const serviceNames = computed(() => services.value.map((s) => s.name))
+
+async function loadStack() {
+  error.value = ''
+  try {
+    if (!state.loaded) await refreshStacks()
+    let s = stackByName(name.value)
+    if (!s) {
+      await refreshStacks()
+      s = stackByName(name.value)
+    }
+    if (!s) throw new Error('Stack 不存在')
+    const data = await api.get<{ stack: Detail }>(`/stacks/${s.id}?reveal_env=1`)
+    detail.value = data.stack
+    autoRollback.value = data.stack.auto_rollback
+    const svc = await api.get<{ services: StackService[] }>(`/stacks/${s.id}/services`)
+    services.value = svc.services || []
+    if (!selectedService.value || !services.value.some((v) => v.name === selectedService.value)) {
+      selectedService.value = services.value.find((v) => v.state === 'running')?.name || services.value[0]?.name || ''
+    }
+    await Promise.all([loadRevisions(s.id), loadDeployments(s.id)])
+    await loadFiles(s.id)
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+async function loadRevisions(id: number) {
+  const data = await api.get<{ revisions: Revision[] }>(`/stacks/${id}/revisions?limit=20`)
+  revisions.value = data.revisions || []
+}
+async function loadFiles(id: number) {
+  const data = await api.get<{ files: StackFile[] }>(`/stacks/${id}/files`)
+  files.value = data.files || []
+  if (!files.value.some((f) => f.name === activeFile.value)) activeFile.value = files.value[0]?.name || ''
+  await loadFileContent(activeFile.value)
+}
+
+async function loadFileContent(name: string) {
+  if (!stack.value || !name) return
+  fileContent.value = ''
+  fileError.value = ''
+  fileLoading.value = true
+  try {
+    const data = await api.get<{ file: { content: string } }>(`/stacks/${stack.value.id}/files/${encodeURIComponent(name)}`)
+    fileContent.value = data.file.content
+  } catch (err) {
+    fileError.value = (err as Error).message
+  } finally {
+    fileLoading.value = false
+  }
+}
+
+async function selectFile(name: string) {
+  if (name === activeFile.value) return
+  activeFile.value = name
+  await loadFileContent(name)
+}
+
+async function saveActiveFile() {
+  if (!stack.value || !activeFile.value) return
+  fileError.value = ''
+  fileSaving.value = true
+  try {
+    await api.put(`/stacks/${stack.value.id}/files/${encodeURIComponent(activeFile.value)}`, { content: fileContent.value })
+    notice.value = `已保存 ${activeFile.value}`
+    await loadFiles(stack.value.id)
+    await refreshStacks()
+  } catch (err) {
+    fileError.value = (err as Error).message
+  } finally {
+    fileSaving.value = false
+  }
+}
+
+async function loadDeployments(id: number) {
+  const data = await api.get<{ deployments: Deployment[] }>(`/stacks/${id}/deployments?limit=30`)
+  deployments.value = data.deployments || []
+}
+
+function imageDigests(d: Deployment): { service: string; digest: string }[] {
+  try {
+    const parsed = JSON.parse(d.image_digests || '{}') as Record<string, string>
+    return Object.entries(parsed).map(([service, digest]) => ({ service, digest }))
+  } catch {
+    return []
+  }
+}
+
+function imageMap(d: Deployment): Record<string, string> {
+  try { return JSON.parse(d.image_digests || '{}') as Record<string, string> } catch { return {} }
+}
+function shortImage(v: string) {
+  return v.replace(/^.*?@sha256:/, '@sha256:').slice(0, 28)
+}
+function imageChanges(d: Deployment, idx: number): string[] {
+  const cur = imageMap(d)
+  const older = deployments.value[idx + 1] ? imageMap(deployments.value[idx + 1]) : {}
+  const names = new Set([...Object.keys(cur), ...Object.keys(older)])
+  const out: string[] = []
+  for (const name of names) {
+    const before = older[name] || ''
+    const after = cur[name] || ''
+    if (before === after) continue
+    if (!before) out.push(`+ ${name}: ${shortImage(after)}`)
+    else if (!after) out.push(`- ${name}`)
+    else out.push(`${name}: ${shortImage(before)} → ${shortImage(after)}`)
+  }
+  return out
+}
+function canRollback(d: Deployment) {
+  return (d.status === 'succeeded' || d.status === 'rolled_back') && !!d.revision_id && deployments.value[0]?.id !== d.id
+}
+function resetDiff() {
+  diffBefore.value = ''
+  diffAfter.value = ''
+  diffBeforeEnv.value = ''
+  diffAfterEnv.value = ''
+  diffError.value = ''
+}
+async function showRevisionDiff(revisionID: number) {
+  if (!stack.value) return
+  diffTitle.value = `修订 #${revisionID} → 当前`
+  resetDiff()
+  diffLoading.value = true
+  try {
+    const data = await api.get<{ diff: { before_compose: string; after_compose: string; before_env: string; after_env: string } }>(`/stacks/${stack.value.id}/revisions/${revisionID}/diff`)
+    diffBefore.value = data.diff.before_compose
+    diffAfter.value = data.diff.after_compose
+    diffBeforeEnv.value = data.diff.before_env
+    diffAfterEnv.value = data.diff.after_env
+  } catch (err) {
+    diffError.value = (err as Error).message
+  } finally {
+    diffLoading.value = false
+  }
+}
+async function showDeploymentDiff(d: Deployment) {
+  if (!stack.value) return
+  diffTitle.value = `部署 #${d.id} 的变更`
+  resetDiff()
+  diffLoading.value = true
+  try {
+    const data = await api.get<{ diff: { before_compose: string; after_compose: string; before_env: string; after_env: string } }>(`/stacks/${stack.value.id}/deployments/${d.id}/diff`)
+    diffBefore.value = data.diff.before_compose
+    diffAfter.value = data.diff.after_compose
+    diffBeforeEnv.value = data.diff.before_env
+    diffAfterEnv.value = data.diff.after_env
+  } catch (err) {
+    diffError.value = (err as Error).message
+  } finally {
+    diffLoading.value = false
+  }
+}
+
+async function deploy() {
+  if (!stack.value) return
+  error.value = ''
+  notice.value = ''
+  deploying.value = true
+  try {
+    await api.post(`/stacks/${stack.value.id}/deploy`)
+    notice.value = '部署已完成'
+    await loadStack()
+    await refreshStacks()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    deploying.value = false
+  }
+}
+
+async function deployServiceTag(svc: StackService) {
+  if (!stack.value) return
+  const tag = (tagInputs[svc.name] || '').trim()
+  if (!tag) {
+    error.value = `请填写 ${svc.name} 的新 tag`
+    return
+  }
+  error.value = ''
+  notice.value = ''
+  tagDeploying.value = svc.name
+  try {
+    await api.post(`/stacks/${stack.value.id}/deploy`, { tags: { [svc.name]: tag } })
+    notice.value = `已按 ${svc.name}:${tag} 部署`
+    tagInputs[svc.name] = ''
+    await loadStack()
+    await refreshStacks()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    tagDeploying.value = ''
+  }
+}
+
+
+async function rollback(d: Deployment) {
+  if (!stack.value || !canRollback(d)) return
+  const images = imageDigests(d).map((v) => `${v.service}: ${shortImage(v.digest)}`).join('\n') || '无镜像记录'
+  const ok = window.confirm(`回滚到部署 #${d.id}？\n\n修订快照: #${d.revision_id}\n目标镜像:\n${images}\n\n将用该次部署的 compose.yaml + .env 覆盖当前文件，并重新部署；回滚前会先保存当前快照。`)
+  if (!ok) return
+  error.value = ''
+  notice.value = ''
+  rollingBack.value = d.id
+  try {
+    await api.post(`/stacks/${stack.value.id}/rollback`, { deployment_id: d.id })
+    notice.value = `已回滚到部署 #${d.id}`
+    await loadStack()
+    await refreshStacks()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    rollingBack.value = null
+  }
+}
+
+async function save() {
+  if (!stack.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await api.put(`/stacks/${stack.value.id}`, { auto_rollback: autoRollback.value })
+    notice.value = 'Stack 设置已保存'
+    await refreshStacks()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove() {
+  if (!stack.value) return
+  const files = window.confirm('同时删除磁盘上的 compose.yaml/.env 目录？选“取消”只删除元数据。')
+  if (!window.confirm(`确认删除 Stack「${stack.value.name}」？`)) return
+  try {
+    await api.del(`/stacks/${stack.value.id}?delete_files=${files}`)
+    await refreshStacks()
+    router.push('/stacks')
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+function openService(service: string, to: 'logs' | 'terminal') {
+  selectedService.value = service
+  tab.value = to
+}
+
+onMounted(loadStack)
+watch(name, loadStack)
+</script>
+
+<template>
+  <div>
+    <div class="mb-6">
+      <router-link to="/stacks" class="text-xs text-zinc-500 hover:text-accent">← 返回 Stacks</router-link>
+      <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-mono text-2xl font-semibold text-white">{{ name }}</h1>
+            <span class="chip">{{ stack?.status || 'unknown' }}</span>
+            <span class="chip">{{ services.length }} services · {{ runningServices }} running</span>
+          </div>
+          <p class="mt-1 font-mono text-xs text-zinc-600">{{ stack?.path }}</p>
+        </div>
+        <div class="flex gap-2">
+          <button class="btn-ghost" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存设置' }}</button>
+          <button class="btn-ghost" :disabled="deploying" @click="deploy">{{ deploying ? '部署中...' : '部署' }}</button>
+          <button class="btn-danger" @click="remove">删除</button>
+        </div>
+      </div>
+    </div>
+
+    <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
+    <p v-if="notice" class="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-sm text-emerald-300">{{ notice }}</p>
+
+    <div class="mb-5 flex gap-1 overflow-x-auto border-b border-edge">
+      <button v-for="t in [['overview','概览'],['orchestration','编排'],['history','历史'],['logs','日志'],['terminal','终端']]" :key="t[0]" class="tab whitespace-nowrap" :class="{ active: tab === t[0] }" @click="tab = t[0] as any">{{ t[1] }}</button>
+    </div>
+
+    <div v-if="tab === 'overview'" class="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+      <section class="card overflow-hidden">
+        <div class="flex items-center justify-between border-b border-edge px-4 py-3">
+          <div><h2 class="text-sm font-medium text-white">Services</h2><p class="mt-1 text-[10px] text-zinc-600">来自 compose.yaml 声明，并与实际容器状态合并</p></div>
+          <span class="chip">{{ services.length }}</span>
+        </div>
+        <div v-if="!services.length" class="px-4 py-10 text-center text-sm text-zinc-600">compose.yaml 中没有 service</div>
+        <div v-else class="divide-y divide-edge">
+          <div v-for="svc in services" :key="svc.name" class="px-4 py-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-sm text-white">{{ svc.name }}</span>
+                  <span class="chip" :class="svc.state === 'running' ? 'border-emerald-900/60 text-emerald-300' : svc.state === 'unhealthy' ? 'border-red-900/60 text-red-300' : 'border-zinc-700 text-zinc-400'">{{ svc.state }}</span>
+                  <span v-if="svc.health" class="chip">{{ svc.health }}</span>
+                  <span class="chip">{{ svc.replicas }} replicas</span>
+                </div>
+                <p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ svc.image || '未设置 image' }}</p>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  <span v-for="p in svc.ports" :key="`${p.published}-${p.target}-${p.protocol}`" class="chip font-mono">{{ p.published ? `${p.published}→${p.target}` : p.target }}/{{ p.protocol }}</span>
+                  <span v-for="c in svc.containers" :key="c.id" class="chip font-mono text-zinc-500">{{ c.name }}</span>
+                </div>
+              </div>
+              <div class="flex min-w-[14rem] flex-col items-end gap-2">
+                <div class="flex w-full gap-1">
+                  <input v-model="tagInputs[svc.name]" class="input !py-1.5 font-mono text-xs" :placeholder="`新 tag，如 v1.2.3（当前 ${svc.image || '无镜像'}）`" autocomplete="off" />
+                  <button class="btn-ghost whitespace-nowrap !px-2.5 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署此 tag' }}</button>
+                </div>
+                <div class="flex gap-1">
+                  <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'logs')">日志</button>
+                  <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'terminal')">终端</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="space-y-4">
+        <section class="card p-5">
+          <h2 class="text-sm font-medium text-white">运行状态</h2>
+          <dl class="mt-4 space-y-3 text-sm">
+            <div class="flex justify-between"><dt class="text-zinc-500">状态</dt><dd class="text-zinc-200">{{ stack?.status }}</dd></div>
+            <div class="flex justify-between"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-200">{{ stack?.source }}</dd></div>
+            <div class="flex justify-between"><dt class="text-zinc-500">自动回滚</dt><dd><label class="flex items-center gap-2 text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label></dd></div>
+            <div class="flex justify-between"><dt class="text-zinc-500">创建时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.created_at) }}</dd></div>
+            <div class="flex justify-between"><dt class="text-zinc-500">更新时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.updated_at) }}</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+
+    <div v-else-if="tab === 'orchestration'" class="grid gap-4 lg:grid-cols-[220px_1fr]">
+      <section class="card overflow-hidden">
+        <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">文件</h2><p class="mt-1 text-[10px] text-zinc-600">compose 与 env 保存会生成修订</p></div>
+        <div v-if="!files.length" class="px-4 py-8 text-center text-xs text-zinc-600">没有可编辑文件</div>
+        <div v-else class="divide-y divide-edge">
+          <button v-for="f in files" :key="f.name" class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs" :class="activeFile === f.name ? 'bg-accent/10 text-accent' : 'text-zinc-300 hover:bg-white/5'" @click="selectFile(f.name)">
+            <span class="font-mono">{{ f.name }}</span><span class="text-[10px] text-zinc-600">{{ f.size }} B</span>
+          </button>
+        </div>
+      </section>
+      <section class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="font-mono text-sm font-medium text-white">{{ activeFile || '文件' }}</h2><p class="mt-1 text-[10px] text-zinc-500">{{ activeFile === '.env' ? '私密文件，明文存储 0600；API/UI 只对 admin 显示原值' : activeFile === 'compose.yaml' ? '保存会生成 manual_edit 修订' : '文本文件' }}</p></div>
+          <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="fileSaving || fileLoading || !activeFile" @click="saveActiveFile">{{ fileSaving ? '保存中...' : '保存文件' }}</button>
+        </div>
+        <p v-if="fileError" class="mt-3 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ fileError }}</p>
+        <p v-if="fileLoading" class="mt-3 text-sm text-zinc-500">读取中...</p>
+        <textarea v-else v-model="fileContent" class="input mt-3 min-h-[520px] font-mono text-xs leading-5" spellcheck="false" />
+      </section>
+    </div>
+
+    <LogsPanel v-else-if="tab === 'logs'" :stack-id="stack?.id || 0" :services="serviceNames" />
+
+    <TerminalPanel v-else-if="tab === 'terminal'" :stack-id="stack?.id || 0" :services="services" />
+
+    <div v-else class="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+      <section class="card overflow-hidden">
+        <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">部署历史</h2><p class="mt-1 text-[10px] text-zinc-600">回滚到选中的成功部署；镜像 digest 会用于固定还原</p></div>
+        <div v-if="!deployments.length" class="px-4 py-8 text-center text-sm text-zinc-600">暂无部署记录</div>
+        <div v-else class="divide-y divide-edge">
+          <div v-for="(d, idx) in deployments" :key="d.id" class="px-4 py-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-sm text-zinc-200">#{{ d.id }}</span>
+                  <span class="chip" :class="d.status === 'succeeded' || d.status === 'rolled_back' ? 'border-emerald-900/60 text-emerald-300' : d.status === 'failed' || d.status === 'rollback_failed' ? 'border-red-900/60 text-red-300' : ''">{{ d.status }}</span>
+                  <span class="chip">{{ d.trigger_type }}</span>
+                  <span v-if="idx === 0" class="chip border-accent/40 text-accent">当前</span>
+                  <span v-if="d.rollback_of" class="chip">rollback of #{{ d.rollback_of }}</span>
+                </div>
+                <p class="mt-1 text-[10px] text-zinc-600">{{ formatDate(d.started_at) }} · {{ d.triggered_by || 'system' }}<span v-if="d.finished_at"> · {{ formatDate(d.finished_at) }}</span></p>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  <span v-for="img in imageDigests(d)" :key="img.service" class="chip max-w-full truncate font-mono text-[10px]">{{ img.service }}: {{ img.digest }}</span>
+                </div>
+                <p v-if="d.error" class="mt-2 text-xs text-red-300">{{ d.error }}</p>
+              </div>
+            </div>
+            <div v-if="imageChanges(d, idx).length" class="mt-2 flex flex-wrap gap-1.5">
+              <span v-for="change in imageChanges(d, idx)" :key="change" class="chip max-w-full truncate font-mono text-[10px]">{{ change }}</span>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-edge/60 pt-3">
+              <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="showDeploymentDiff(d)">查看变更</button>
+              <button v-if="canRollback(d)" class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="rollingBack !== null" @click="rollback(d)">{{ rollingBack === d.id ? '回滚中...' : '回滚到此版本' }}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card overflow-hidden">
+        <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">修订快照</h2></div>
+        <div v-if="!revisions.length" class="px-4 py-8 text-center text-sm text-zinc-600">暂无修订</div>
+        <div v-else class="divide-y divide-edge">
+          <div v-for="r in revisions" :key="r.id" class="px-4 py-3">
+            <div class="flex items-start justify-between gap-2 text-xs"><span class="text-zinc-300">#{{ r.id }} · {{ r.reason }}</span><button class="text-[10px] text-accent hover:underline" @click="showRevisionDiff(r.id)">查看修改</button></div>
+            <p class="mt-1 font-mono text-[10px] text-zinc-600">compose {{ r.compose_checksum.slice(0, 10) }} · env {{ r.env_checksum.slice(0, 10) }} · {{ formatDate(r.created_at) }}</p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div v-if="diffTitle" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click.self="diffTitle = ''">
+      <div class="card max-h-[85vh] w-full max-w-5xl overflow-hidden">
+        <div class="flex items-center justify-between border-b border-edge px-4 py-3">
+          <div><h2 class="text-sm font-medium text-white">{{ diffTitle }}</h2><p class="mt-1 text-[10px] text-zinc-500">变更前 → 变更后；compose 和 .env 双栏对比，.env 值已脱敏。</p></div>
+          <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="diffTitle = ''">关闭</button>
+        </div>
+        <p v-if="diffError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ diffError }}</p>
+        <p v-else-if="diffLoading" class="p-4 text-sm text-zinc-500">读取差异...</p>
+        <div v-else class="max-h-[65vh] overflow-auto p-4">
+          <div class="grid gap-3 lg:grid-cols-2">
+            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">compose.yaml · 变更前</p><pre class="min-h-[8rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffBefore || '（空）' }}</pre></div>
+            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">compose.yaml · 变更后</p><pre class="min-h-[8rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffAfter || '（空）' }}</pre></div>
+          </div>
+          <div class="mt-4 grid gap-3 lg:grid-cols-2">
+            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">.env · 变更前（脱敏）</p><pre class="min-h-[6rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffBeforeEnv || '（空）' }}</pre></div>
+            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">.env · 变更后（脱敏）</p><pre class="min-h-[6rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffAfterEnv || '（空）' }}</pre></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tab { @apply border-b-2 border-transparent px-3 py-2 text-sm text-zinc-500 hover:text-zinc-200; }
+.tab.active { @apply border-accent text-white; }
+</style>
