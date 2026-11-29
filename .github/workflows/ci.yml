@@ -163,7 +163,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: docompose-linux-*
+          pattern: docompose-*
           path: dist
           merge-multiple: true
       - name: Create/update release
