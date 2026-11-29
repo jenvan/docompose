@@ -77,7 +77,7 @@ onMounted(load)
     <div class="mb-7">
       <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Alerts</p>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">告警</h1>
-      <p class="mt-1 text-sm text-zinc-500">单 URL Webhook，HMAC 签名，失败最多重试 3 次。</p>
+      <p class="mt-1 text-sm text-zinc-500">Webhook 通知与签名配置。</p>
     </div>
 
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
@@ -87,7 +87,7 @@ onMounted(load)
       <section class="card p-5">
         <h2 class="text-sm font-medium text-white">Webhook 设置</h2>
         <form class="mt-4 space-y-4" @submit.prevent="save">
-          <label class="block"><span class="label">URL</span><input v-model="form.url" class="input font-mono" placeholder="https://hooks.example.com/docompose" /></label>
+          <label class="block"><span class="label">URL</span><input v-model="form.url" class="input font-mono" placeholder="https://hooks.example.com/hook" /></label>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用告警</label>
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="block"><span class="label">超时（毫秒）</span><input v-model.number="form.timeout_ms" type="number" min="1000" class="input" /></label>
@@ -122,7 +122,7 @@ onMounted(load)
             </div>
           </div>
         </div>
-        <p class="mt-4 text-xs text-zinc-600">签名头：<code class="font-mono">X-Docompose-Signature</code>。CI/接口约定见仓库 <code class="font-mono">docs/API.md</code>。</p>
+        <p class="mt-4 text-xs text-zinc-600">签名头为 HMAC；具体协议见接口文档 <code class="font-mono">docs/API.md</code>。</p>
       </section>
     </div>
   </div>

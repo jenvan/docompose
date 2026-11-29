@@ -72,36 +72,40 @@ function deploymentStatus(s: string) {
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">Overview</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">概览</h1>
-        <p class="mt-1 text-sm text-zinc-500">当前实例的运行摘要，只读，15 秒刷新。</p>
+        <p class="mt-1 text-sm text-zinc-500">全局运行状态，15 秒刷新。</p>
       </div>
       <button class="btn-ghost" :disabled="loading" @click="refresh">{{ loading ? '刷新中...' : '刷新' }}</button>
     </div>
 
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
 
-    <div v-if="counts" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="card p-4">
-        <div class="flex items-center justify-between text-xs text-zinc-500"><span>Stacks</span><span class="font-mono text-zinc-600">stack</span></div>
-        <p class="mt-3 text-3xl font-semibold text-white">{{ counts.stacks_running }}<span class="text-base text-zinc-600"> / {{ counts.stacks_total }}</span></p>
-        <p class="mt-1 text-xs" :class="counts.stacks_unhealthy ? 'text-red-300' : 'text-zinc-500'">{{ counts.stacks_unhealthy }} 个异常</p>
-      </div>
-      <div class="card p-4">
-        <div class="flex items-center justify-between text-xs text-zinc-500"><span>站点</span><span class="font-mono text-zinc-600">site</span></div>
-        <p class="mt-3 text-3xl font-semibold text-white">{{ counts.sites_enabled }}<span class="text-base text-zinc-600"> / {{ counts.sites_total }}</span></p>
-        <p class="mt-1 text-xs text-zinc-500">已启用站点</p>
-      </div>
-      <div class="card p-4">
-        <div class="flex items-center justify-between text-xs text-zinc-500"><span>部署队列</span><span class="font-mono text-zinc-600">queue</span></div>
-        <p class="mt-3 text-3xl font-semibold text-white">{{ data?.queue ?? 0 }}</p>
-        <p class="mt-1 text-xs text-zinc-500">今日部署 {{ counts.deployments_today }} 次</p>
-      </div>
-      <div class="card p-4">
-        <div class="flex items-center justify-between text-xs text-zinc-500"><span>Caddy</span><span class="font-mono text-zinc-600">edge</span></div>
-        <p class="mt-3 flex items-center gap-2 text-2xl font-semibold" :class="data?.caddy.status === 'online' ? 'text-emerald-300' : 'text-amber-300'">
-          <span class="h-2.5 w-2.5 rounded-full" :class="data?.caddy.status === 'online' ? 'bg-emerald-400' : 'bg-amber-400'" />
-          {{ data?.caddy.status === 'online' ? '在线' : '不可达' }}
-        </p>
-        <p class="mt-1 truncate text-xs text-zinc-500">{{ data?.caddy.panel_host || '未配置面板域名' }}</p>
+    <div v-if="counts" class="card overflow-hidden">
+      <div class="grid divide-y divide-edge sm:grid-cols-2 sm:divide-x xl:grid-cols-5 xl:divide-y-0">
+        <div class="p-4">
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>编排栈</span><span class="font-mono text-zinc-600">stack</span></div>
+          <p class="mt-3 text-2xl font-semibold text-white">{{ counts.stacks_running }}<span class="text-base text-zinc-600"> / {{ counts.stacks_total }}</span></p>
+          <p class="mt-1 text-xs" :class="counts.stacks_unhealthy ? 'text-red-300' : 'text-zinc-500'">{{ counts.stacks_unhealthy }} 个异常</p>
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>站点</span><span class="font-mono text-zinc-600">site</span></div>
+          <p class="mt-3 text-2xl font-semibold text-white">{{ counts.sites_enabled }}<span class="text-base text-zinc-600"> / {{ counts.sites_total }}</span></p>
+          <p class="mt-1 text-xs text-zinc-500">已启用</p>
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>部署队列</span><span class="font-mono text-zinc-600">queue</span></div>
+          <p class="mt-3 text-2xl font-semibold text-white">{{ data?.queue ?? 0 }}</p>
+          <p class="mt-1 text-xs text-zinc-500">今日 {{ counts.deployments_today }} 次 · 失败 {{ counts.deployments_failed_today }}</p>
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>Caddy</span><span class="font-mono text-zinc-600">edge</span></div>
+          <p class="mt-3 flex items-center gap-2 text-lg font-medium" :class="data?.caddy.status === 'online' ? 'text-emerald-300' : 'text-amber-300'"><span class="h-2 w-2 rounded-full" :class="data?.caddy.status === 'online' ? 'bg-emerald-400' : 'bg-amber-400'" />{{ data?.caddy.status === 'online' ? '在线' : '不可达' }}</p>
+          <p class="mt-1 truncate text-xs text-zinc-500">{{ data?.caddy.panel_host || '未配置面板域名' }}</p>
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>容器引擎</span><span class="font-mono text-zinc-600">docker</span></div>
+          <p class="mt-3 flex items-center gap-2 text-lg font-medium" :class="data?.engine_available ? 'text-emerald-300' : 'text-amber-300'"><span class="h-2 w-2 rounded-full" :class="data?.engine_available ? 'bg-emerald-400' : 'bg-amber-400'" />{{ data?.engine_available ? '可用' : '不可用' }}</p>
+          <p class="mt-1 text-xs text-zinc-500">所有 Stack 共享</p>
+        </div>
       </div>
     </div>
 
@@ -158,15 +162,5 @@ function deploymentStatus(s: string) {
       </table>
     </section>
 
-    <div class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="card p-4"><p class="text-xs text-zinc-500">证书</p><p class="mt-2 text-xl text-white">{{ data?.certificates.total }}</p><p class="text-xs text-zinc-600">{{ data?.certificates.expiring }} 临期 · {{ data?.certificates.expired }} 过期</p></div>
-      <div class="card p-4"><p class="text-xs text-zinc-500">今日失败</p><p class="mt-2 text-xl text-white">{{ counts?.deployments_failed_today }}</p><p class="text-xs text-zinc-600">部署失败/回滚失败</p></div>
-      <div class="card p-4">
-        <p class="text-xs text-zinc-500">容器部署引擎</p>
-        <p class="mt-2 flex items-center gap-2 text-lg font-medium" :class="data?.engine_available ? 'text-emerald-300' : 'text-amber-300'"><span class="h-2 w-2 rounded-full" :class="data?.engine_available ? 'bg-emerald-400' : 'bg-amber-400'" />{{ data?.engine_available ? 'Docker 可用' : 'Docker 不可用' }}</p>
-        <p class="mt-1 text-xs text-zinc-600">Compose SDK · 所有 Stack 共享</p>
-      </div>
-      <div class="card p-4"><p class="text-xs text-zinc-500">运行摘要</p><p class="mt-2 text-sm text-zinc-300">{{ statusLabel(counts?.stacks_running ? 'healthy' : 'degraded') }} · 只读视图</p><p class="text-xs text-zinc-600">详情请进入对应模块</p></div>
-    </div>
   </div>
 </template>

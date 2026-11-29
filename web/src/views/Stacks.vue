@@ -98,7 +98,7 @@ function statusClass(s: string) {
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">Stacks</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">编排栈</h1>
-        <p class="mt-1 text-sm text-zinc-500">compose.yaml 与 .env 是事实源；这里管理元数据、修订和部署。</p>
+        <p class="mt-1 text-sm text-zinc-500">管理 Compose 编排、修订与部署。</p>
       </div>
       <div class="flex gap-2"><button class="btn-ghost" :disabled="scanning" @click="scan">{{ scanning ? '扫描中...' : '扫描目录' }}</button><router-link to="/stacks?new=1" class="btn-primary">新建 Stack</router-link></div>
     </div>

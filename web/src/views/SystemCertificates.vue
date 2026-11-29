@@ -239,7 +239,7 @@ onMounted(load)
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Certificates</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">证书</h1>
-        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理 Docompose 证书：手动上传、API 上传和自动 lego；Caddy 自动申请的证书不在此列表。证书按 SAN 匹配站点，私钥永不可查看或导出。</p>
+        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理证书与自动续期；Caddy 自动申请的证书不在此列表，私钥不可查看或导出。</p>
       </div>
     </div>
 
@@ -249,7 +249,7 @@ onMounted(load)
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
         <div>
           <h2 class="text-sm font-medium text-white">自动泛域名证书</h2>
-          <p class="mt-1 text-xs text-zinc-500">Docompose 定时调度官方 goacme/lego 容器，通过 DNS-01 签发 wildcard 证书；wildcard 只匹配一个 DNS label，例如 <code class="font-mono">*.test.zhuli.net</code> 匹配 <code class="font-mono">foo.test.zhuli.net</code>，不匹配 <code class="font-mono">a.b.test.zhuli.net</code>。精确站点优先。</p>
+          <p class="mt-1 text-xs text-zinc-500">定时运行官方 goacme/lego，通过 DNS-01 签发 wildcard；只匹配一个 DNS label，精确站点优先。</p>
         </div>
         <button class="btn-primary !px-3 !py-1.5 text-xs" @click="openJobForm">新建任务</button>
       </div>
@@ -284,7 +284,7 @@ onMounted(load)
           <div class="flex justify-end gap-2 lg:col-span-2"><button type="button" class="btn-ghost" @click="showJobForm = false">取消</button><button class="btn-primary" :disabled="jobSaving">{{ jobSaving ? '创建中...' : '创建任务' }}</button></div>
         </form>
       </div>
-      <div v-if="!jobs.length" class="px-4 py-8 text-center text-sm text-zinc-500">还没有自动证书任务。创建任务后由 Docompose 定时运行 lego。</div>
+      <div v-if="!jobs.length" class="px-4 py-8 text-center text-sm text-zinc-500">还没有自动证书任务。创建后由后台定时运行 lego。</div>
       <div v-else class="divide-y divide-edge">
         <div v-for="j in jobs" :key="j.id" class="px-4 py-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -341,7 +341,7 @@ onMounted(load)
 
     <section class="card overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
-        <div><h2 class="text-sm font-medium text-white">Docompose 证书池</h2><p class="mt-1 text-xs text-zinc-500">手动上传 + 自动 lego 签发；Caddy 自动申请的证书不在此列表。</p></div>
+        <div><h2 class="text-sm font-medium text-white">证书池</h2><p class="mt-1 text-xs text-zinc-500">手动上传 + 自动 lego 签发；Caddy 自动申请的证书不在此列表。</p></div>
         <div class="flex items-center gap-2"><span class="chip">{{ visibleCerts.length }}</span><button class="btn-primary !px-3 !py-1.5 text-xs" @click="openCreate">上传证书</button></div>
       </div>
       <div v-if="!visibleCerts.length" class="px-4 py-14 text-center">

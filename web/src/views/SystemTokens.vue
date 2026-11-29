@@ -79,7 +79,7 @@ onMounted(load)
     <div class="mb-7">
       <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Tokens</p>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">API Token</h1>
-      <p class="mt-1 text-sm text-zinc-500">外部系统使用 Bearer Token；Token 只显示一次，服务端只存哈希。CI 接口文档见仓库 <code class="font-mono">docs/API.md</code>。</p>
+      <p class="mt-1 text-sm text-zinc-500">供 CI/外部系统使用的 Bearer Token，只显示一次。</p>
     </div>
 
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>

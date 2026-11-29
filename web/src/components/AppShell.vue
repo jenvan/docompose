@@ -93,7 +93,7 @@ async function doLogout() {
 <template>
   <div class="flex h-full min-h-screen bg-ink text-zinc-100">
     <aside class="flex w-16 shrink-0 flex-col items-center border-r border-edge bg-[#0e1115] py-4">
-      <button class="mb-6 flex h-9 w-9 items-center justify-center rounded-xl bg-accent font-black text-zinc-950" title="Docompose" @click="router.push('/overview')">D</button>
+      <button class="mb-6 flex h-9 w-9 items-center justify-center rounded-xl bg-accent font-black text-zinc-950" title="管理控制台" @click="router.push('/overview')">◆</button>
       <nav class="flex flex-1 flex-col gap-2">
         <button class="rail-btn" :class="{ active: section === 'overview' }" title="概览" @click="router.push('/overview')"><Icon name="overview" /></button>
         <button class="rail-btn" :class="{ active: section === 'stacks' }" title="Stacks" @click="goStacks"><Icon name="stacks" /></button>

@@ -398,6 +398,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		"panel_upstream":        s.Config.Caddy.PanelUpstream,
 		"caddy_socket":          s.Config.Caddy.AdminSocket,
 		"caddy_status":          caddyStatus,
+		"engine_available":      s.Stacks.Engine != nil,
 		"data_dir":              s.Config.Data.Dir,
 		"db_path":               s.Config.Data.DBPath,
 		"stacks_root":           s.Config.Stacks.Root,

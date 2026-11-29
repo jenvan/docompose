@@ -115,7 +115,7 @@ function statusClass(s: Site) {
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">Sites</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">站点</h1>
-        <p class="mt-1 text-sm text-zinc-500">一个主域名 + 多个精确别名；Caddy 按 host 自动签发或使用手动证书。</p>
+        <p class="mt-1 text-sm text-zinc-500">域名入口与证书匹配。</p>
       </div>
       <router-link to="/sites?new=1" class="btn-primary">新建站点</router-link>
     </div>
@@ -150,7 +150,7 @@ function statusClass(s: Site) {
       <div class="flex items-center justify-between border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">全部站点</h2><span class="chip">{{ state.sites.length }}</span></div>
       <div v-if="!state.sites.length" class="px-4 py-16 text-center">
         <p class="text-sm text-zinc-400">还没有站点</p>
-        <p class="mt-1 text-xs text-zinc-600">添加一个精确域名，Docompose 会把它推给 Caddy。</p>
+        <p class="mt-1 text-xs text-zinc-600">添加后会推送给 Caddy。</p>
         <router-link to="/sites?new=1" class="btn-primary mt-5">新建站点</router-link>
       </div>
       <div v-else class="divide-y divide-edge">

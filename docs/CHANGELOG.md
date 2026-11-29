@@ -4,8 +4,14 @@
 
 ## 2026-11-29
 
-### Added
+### Changed
 
+- 首页改为“全局状态条 + 工作台”：容器引擎与 Caddy 在首屏，异常/快捷操作、最近部署分区展示。
+- 系统设置改为顶部实例摘要 + 入口/Caddy、安全、运行路径、备份四个分区；路径默认折叠，密码说明精简。
+- 页面品牌文案改为中性名称，移除页面中的产品名；技术标识和接口协议暂不重命名。
+- 精简首页、站点、Stack、Token、告警、证书等页面副标题和说明。
+
+### Added
 - 新增 GitHub Actions workflow：PR/主线测试与 vet、前端构建、macOS arm64/Linux amd64 二进制及 sha256、GHCR 多架构容器镜像；`v*` tag 自动创建 GitHub Release。
 - 新增 [构建与发布](RELEASE.md) 文档；README 增加 CI/发布入口。
 - 按 service 填 tag 部署：`tags` 只传 tag，后端从 compose 当前 image 推导 repository；每个 service 独立，支持同镜像不同 tag；按钮移到概览每个 service 行。

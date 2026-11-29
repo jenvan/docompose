@@ -328,7 +328,7 @@ watch(name, loadStack)
     <div v-if="tab === 'overview'" class="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
       <section class="card overflow-hidden">
         <div class="flex items-center justify-between border-b border-edge px-4 py-3">
-          <div><h2 class="text-sm font-medium text-white">Services</h2><p class="mt-1 text-[10px] text-zinc-600">来自 compose.yaml 声明，并与实际容器状态合并</p></div>
+          <div><h2 class="text-sm font-medium text-white">Services</h2><p class="mt-1 text-[10px] text-zinc-600">compose 声明与实际容器状态</p></div>
           <span class="chip">{{ services.length }}</span>
         </div>
         <div v-if="!services.length" class="px-4 py-10 text-center text-sm text-zinc-600">compose.yaml 中没有 service</div>
