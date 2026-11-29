@@ -11,6 +11,10 @@
 - 新增 `compose.standalone.yaml` 零配置体验：发布镜像 `latest`、相对 data/stacks/caddy 目录、自动持久 secret、首次随机管理员密码仅打印一次。
 - `.env.example` 增加 `DOCOMPOSE_AUTO_SECRET`、`DOCOMPOSE_ADMIN_RESET` 和 `DOCOMPOSE_VERSION` 说明。
 
+### Changed
+
+- Stack 历史“查看变更”改为内联 unified diff：显示变更前/变更后双行号、`+/-` 标记、增删统计和红绿背景；compose.yaml 与 .env 分段展示。
+
 ## 2026-11-29
 
 ### Changed
@@ -28,7 +32,7 @@
 - 新增 [构建与发布](RELEASE.md) 文档；README 增加 CI/发布入口。
 - 按 service 填 tag 部署：`tags` 只传 tag，后端从 compose 当前 image 推导 repository；每个 service 独立，支持同镜像不同 tag；按钮移到概览每个 service 行。
 - Stack 编排页：合并 Compose/.env，左侧文件列表（含 config.yaml 等），右侧切换编辑；文件 API 支持列表/读取/保存，compose/env 保存仍生成修订。
-- Stack 历史“查看变更”改为 deployment 级快照对比，回滚记录显示回滚前后差异；改为左右双栏 compose/.env 对比。
+- Stack 历史“查看变更”改为 deployment 级快照对比，回滚记录显示回滚前后差异；UI 使用内联行号 diff。
 - 容器部署引擎状态移到首页 Dashboard，作为全局状态。
 - Stack 概览的“容器部署引擎”状态移到首页 Dashboard，按全局 Docker Engine 展示，不再在每个 Stack 重复。
 - `POST /stacks/{id}/deploy` 支持 `tags` 覆盖，只填 service 的 tag；后端从 compose 当前镜像推导仓库，不改 compose.yaml；多 service Stack 可只传一个 service。

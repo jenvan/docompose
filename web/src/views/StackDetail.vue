@@ -32,12 +32,63 @@ const deploying = ref(false)
 const rollingBack = ref<number | null>(null)
 const selectedService = ref('')
 const diffTitle = ref('')
-const diffBefore = ref('')
-const diffAfter = ref('')
-const diffBeforeEnv = ref('')
-const diffAfterEnv = ref('')
+const diffCompose = ref('')
+const diffEnv = ref('')
 const diffLoading = ref(false)
 const diffError = ref('')
+
+type DiffLine = {
+  kind: 'add' | 'del' | 'context' | 'hunk'
+  oldNo: string
+  newNo: string
+  marker: string
+  text: string
+}
+
+function parseUnifiedDiff(raw: string): DiffLine[] {
+  if (!raw.trim()) return []
+  const lines = raw.split('\n')
+  const out: DiffLine[] = []
+  let oldNo = 0
+  let newNo = 0
+  let inHunk = false
+  for (const line of lines) {
+    if (!inHunk && (line.startsWith('--- ') || line.startsWith('+++ '))) continue
+    if (line.startsWith('@@')) {
+      const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
+      if (match) {
+        oldNo = Number(match[1])
+        newNo = Number(match[2])
+        inHunk = true
+      }
+      out.push({ kind: 'hunk', oldNo: '', newNo: '', marker: '@@', text: line })
+      continue
+    }
+    if (!inHunk) continue
+    if (line.startsWith('+')) {
+      out.push({ kind: 'add', oldNo: '', newNo: String(newNo++), marker: '+', text: line.slice(1) })
+    } else if (line.startsWith('-')) {
+      out.push({ kind: 'del', oldNo: String(oldNo++), newNo: '', marker: '-', text: line.slice(1) })
+    } else if (line.startsWith(' ')) {
+      out.push({ kind: 'context', oldNo: String(oldNo++), newNo: String(newNo++), marker: ' ', text: line.slice(1) })
+    } else if (line.startsWith('\\')) {
+      out.push({ kind: 'context', oldNo: '', newNo: '', marker: '', text: line })
+    }
+  }
+  return out
+}
+
+const composeDiffLines = computed(() => parseUnifiedDiff(diffCompose.value))
+const envDiffLines = computed(() => parseUnifiedDiff(diffEnv.value))
+function diffStats(lines: DiffLine[]) {
+  let add = 0
+  let del = 0
+  for (const line of lines) {
+    if (line.kind === 'add') add++
+    if (line.kind === 'del') del++
+  }
+  return { add, del }
+}
 const tagInputs = reactive<Record<string, string>>({})
 const tagDeploying = ref('')
 
@@ -158,10 +209,8 @@ function canRollback(d: Deployment) {
   return (d.status === 'succeeded' || d.status === 'rolled_back') && !!d.revision_id && deployments.value[0]?.id !== d.id
 }
 function resetDiff() {
-  diffBefore.value = ''
-  diffAfter.value = ''
-  diffBeforeEnv.value = ''
-  diffAfterEnv.value = ''
+  diffCompose.value = ''
+  diffEnv.value = ''
   diffError.value = ''
 }
 async function showRevisionDiff(revisionID: number) {
@@ -170,11 +219,9 @@ async function showRevisionDiff(revisionID: number) {
   resetDiff()
   diffLoading.value = true
   try {
-    const data = await api.get<{ diff: { before_compose: string; after_compose: string; before_env: string; after_env: string } }>(`/stacks/${stack.value.id}/revisions/${revisionID}/diff`)
-    diffBefore.value = data.diff.before_compose
-    diffAfter.value = data.diff.after_compose
-    diffBeforeEnv.value = data.diff.before_env
-    diffAfterEnv.value = data.diff.after_env
+    const data = await api.get<{ diff: { compose_diff: string; env_diff: string } }>(`/stacks/${stack.value.id}/revisions/${revisionID}/diff`)
+    diffCompose.value = data.diff.compose_diff
+    diffEnv.value = data.diff.env_diff
   } catch (err) {
     diffError.value = (err as Error).message
   } finally {
@@ -187,11 +234,9 @@ async function showDeploymentDiff(d: Deployment) {
   resetDiff()
   diffLoading.value = true
   try {
-    const data = await api.get<{ diff: { before_compose: string; after_compose: string; before_env: string; after_env: string } }>(`/stacks/${stack.value.id}/deployments/${d.id}/diff`)
-    diffBefore.value = data.diff.before_compose
-    diffAfter.value = data.diff.after_compose
-    diffBeforeEnv.value = data.diff.before_env
-    diffAfterEnv.value = data.diff.after_env
+    const data = await api.get<{ diff: { compose_diff: string; env_diff: string } }>(`/stacks/${stack.value.id}/deployments/${d.id}/diff`)
+    diffCompose.value = data.diff.compose_diff
+    diffEnv.value = data.diff.env_diff
   } catch (err) {
     diffError.value = (err as Error).message
   } finally {
@@ -448,20 +493,48 @@ watch(name, loadStack)
     <div v-if="diffTitle" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click.self="diffTitle = ''">
       <div class="card max-h-[85vh] w-full max-w-5xl overflow-hidden">
         <div class="flex items-center justify-between border-b border-edge px-4 py-3">
-          <div><h2 class="text-sm font-medium text-white">{{ diffTitle }}</h2><p class="mt-1 text-[10px] text-zinc-500">变更前 → 变更后；compose 和 .env 双栏对比，.env 值已脱敏。</p></div>
+          <div><h2 class="text-sm font-medium text-white">{{ diffTitle }}</h2><p class="mt-1 text-[10px] text-zinc-500">内联 diff；左侧行号为变更前，右侧为变更后；.env 值已脱敏。</p></div>
           <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="diffTitle = ''">关闭</button>
         </div>
         <p v-if="diffError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ diffError }}</p>
         <p v-else-if="diffLoading" class="p-4 text-sm text-zinc-500">读取差异...</p>
-        <div v-else class="max-h-[65vh] overflow-auto p-4">
-          <div class="grid gap-3 lg:grid-cols-2">
-            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">compose.yaml · 变更前</p><pre class="min-h-[8rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffBefore || '（空）' }}</pre></div>
-            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">compose.yaml · 变更后</p><pre class="min-h-[8rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffAfter || '（空）' }}</pre></div>
-          </div>
-          <div class="mt-4 grid gap-3 lg:grid-cols-2">
-            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">.env · 变更前（脱敏）</p><pre class="min-h-[6rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffBeforeEnv || '（空）' }}</pre></div>
-            <div><p class="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">.env · 变更后（脱敏）</p><pre class="min-h-[6rem] whitespace-pre-wrap rounded border border-edge bg-black/20 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ diffAfterEnv || '（空）' }}</pre></div>
-          </div>
+        <div v-else class="max-h-[65vh] space-y-5 overflow-auto p-4">
+          <section>
+            <div class="mb-2 flex items-center justify-between gap-3">
+              <p class="text-[10px] uppercase tracking-wide text-zinc-500">compose.yaml</p>
+              <span class="font-mono text-[10px] text-zinc-500"><span class="text-emerald-400">+{{ diffStats(composeDiffLines).add }}</span> <span class="text-red-400">-{{ diffStats(composeDiffLines).del }}</span></span>
+            </div>
+            <div v-if="!composeDiffLines.length" class="rounded border border-edge bg-black/20 px-3 py-4 text-xs text-zinc-600">无变化</div>
+            <div v-else class="overflow-hidden rounded border border-edge bg-black/20 font-mono text-[11px] leading-5">
+              <template v-for="(line, idx) in composeDiffLines" :key="idx">
+                <div v-if="line.kind === 'hunk'" class="diff-hunk">{{ line.text }}</div>
+                <div v-else class="diff-line" :class="'diff-' + line.kind">
+                  <span class="diff-no">{{ line.oldNo }}</span>
+                  <span class="diff-no">{{ line.newNo }}</span>
+                  <span class="diff-marker">{{ line.marker }}</span>
+                  <span class="diff-code">{{ line.text || ' ' }}</span>
+                </div>
+              </template>
+            </div>
+          </section>
+          <section>
+            <div class="mb-2 flex items-center justify-between gap-3">
+              <p class="text-[10px] uppercase tracking-wide text-zinc-500">.env（脱敏）</p>
+              <span class="font-mono text-[10px] text-zinc-500"><span class="text-emerald-400">+{{ diffStats(envDiffLines).add }}</span> <span class="text-red-400">-{{ diffStats(envDiffLines).del }}</span></span>
+            </div>
+            <div v-if="!envDiffLines.length" class="rounded border border-edge bg-black/20 px-3 py-4 text-xs text-zinc-600">无变化</div>
+            <div v-else class="overflow-hidden rounded border border-edge bg-black/20 font-mono text-[11px] leading-5">
+              <template v-for="(line, idx) in envDiffLines" :key="idx">
+                <div v-if="line.kind === 'hunk'" class="diff-hunk">{{ line.text }}</div>
+                <div v-else class="diff-line" :class="'diff-' + line.kind">
+                  <span class="diff-no">{{ line.oldNo }}</span>
+                  <span class="diff-no">{{ line.newNo }}</span>
+                  <span class="diff-marker">{{ line.marker }}</span>
+                  <span class="diff-code">{{ line.text || ' ' }}</span>
+                </div>
+              </template>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -471,4 +544,15 @@ watch(name, loadStack)
 <style scoped>
 .tab { @apply border-b-2 border-transparent px-3 py-2 text-sm text-zinc-500 hover:text-zinc-200; }
 .tab.active { @apply border-accent text-white; }
+.diff-line { display: grid; grid-template-columns: 3rem 3rem 1.5rem minmax(0, 1fr); }
+.diff-no { padding: 0 0.35rem; border-right: 1px solid rgba(63, 63, 70, 0.55); color: #71717a; text-align: right; user-select: none; }
+.diff-marker { padding: 0 0.25rem; text-align: center; user-select: none; }
+.diff-code { padding: 0 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #d4d4d8; }
+.diff-add { background: rgba(6, 78, 59, 0.35); }
+.diff-add .diff-code { color: #a7f3d0; }
+.diff-add .diff-marker, .diff-add .diff-no { color: #34d399; }
+.diff-del { background: rgba(127, 29, 29, 0.32); }
+.diff-del .diff-code { color: #fecaca; }
+.diff-del .diff-marker, .diff-del .diff-no { color: #f87171; }
+.diff-hunk { padding: 0.15rem 0.5rem; background: rgba(39, 39, 42, 0.8); color: #a1a1aa; }
 </style>
