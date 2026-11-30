@@ -199,7 +199,7 @@ watch(id, load)
           </div>
           <label class="block"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app.example.com'" required /></label>
           <label v-if="form.kind === 'exact'" class="block"><span class="label">别名（每行一个）</span><textarea v-model="form.aliases" class="input min-h-[96px] font-mono text-xs" /></label>
-          <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一级子域名；精确站点优先。</p>
+          <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一层前缀：*.example.com 匹配 foo.example.com；精确站点优先。</p>
           <div class="rounded-lg border border-edge bg-ink p-3">
             <span class="label">上游</span>
             <div class="mt-2 grid gap-3 sm:grid-cols-2">

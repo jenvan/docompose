@@ -168,7 +168,7 @@ function statusClass(s: Site) {
         <label class="block"><span class="label">类型</span><select v-model="form.kind" class="input"><option value="exact">精确域名</option><option value="wildcard">泛域名</option></select></label>
         <label class="block lg:col-span-2"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app1.example.com'" required /></label>
         <label v-if="form.kind === 'exact'" class="block lg:col-span-2"><span class="label">别名（每行一个，或用逗号分隔）</span><textarea v-model="form.aliases" class="input min-h-[90px] font-mono text-xs" placeholder="www.app1.example.com" /></label>
-        <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一级子域名；精确站点优先。</p>
+        <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一层前缀：*.example.com 匹配 foo.example.com；精确站点优先。</p>
         <label class="block"><span class="label">上游类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>
         <template v-if="form.upstream_type === 'service'">
           <label class="block"><span class="label">应用</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择应用</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
@@ -199,16 +199,20 @@ function statusClass(s: Site) {
                 <span class="chip">{{ s.kind === 'wildcard' ? '泛域名' : s.upstream_type === 'service' ? '应用服务' : '宿主服务' }}</span>
                 <span class="chip whitespace-nowrap" :class="usesCert(s) ? 'border-accent/40 text-accent' : 'border-zinc-700 text-zinc-400'">{{ usesCert(s) ? '证书池' : '自动 HTTPS' }}</span>
               </div>
-              <p class="mt-1 truncate font-mono text-xs text-zinc-400">{{ s.primary_domain }}<span v-if="s.aliases.length" class="text-zinc-600"> +{{ s.aliases.length }} 别名</span></p>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <span v-for="d in s.domains" :key="d.id" class="chip font-mono" :class="d.is_primary ? 'border-accent/50 text-accent' : 'border-zinc-700 text-zinc-400'">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 text-[9px] text-zinc-600">primary</span></span>
+              </div>
               <p v-if="s.last_push_error" class="mt-1 truncate text-[10px] text-amber-300">推送失败：{{ s.last_push_error }}</p>
             </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-3">
+            <div class="flex shrink-0 flex-col items-end gap-2">
               <div class="text-right text-[10px] text-zinc-600">
                 <p :class="s.enabled ? 'text-emerald-300' : 'text-zinc-500'">{{ s.enabled ? '已启用' : '已停用' }}</p>
                 <p>最近推送 {{ formatDate(s.last_push_at) }}</p>
               </div>
-              <div class="flex gap-1">
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="toggle(s)">{{ s.enabled ? '停用' : '启用' }}</button>
+              <div class="flex items-center gap-2">
+                <button type="button" role="switch" :aria-checked="s.enabled" :title="s.enabled ? '停用站点' : '启用站点'" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="s.enabled ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggle(s)">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="s.enabled ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
+                </button>
                 <router-link :to="`/sites/${s.id}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
                 <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openSite(s)">打开</button>
               </div>
