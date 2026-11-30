@@ -277,7 +277,7 @@ onMounted(load)
           <dl class="mt-3 space-y-2 text-xs">
             <div><dt class="text-zinc-500">部署根目录</dt><dd class="mt-1 break-all font-mono text-zinc-300">{{ info?.host_root || '—' }}</dd></div>
             <div><dt class="text-zinc-500">数据目录</dt><dd class="mt-1 break-all font-mono text-zinc-300">{{ info?.host_data_dir || info?.data_dir || '—' }}</dd></div>
-            <div><dt class="text-zinc-500">Stack 目录</dt><dd class="mt-1 break-all font-mono text-zinc-300">{{ info?.host_stacks_root || info?.stacks_root }}</dd></div>
+            <div><dt class="text-zinc-500">应用目录</dt><dd class="mt-1 break-all font-mono text-zinc-300">{{ info?.host_stacks_root || info?.stacks_root }}</dd></div>
             <div><dt class="text-zinc-500">Caddy 数据 / Admin</dt><dd class="mt-1 break-all font-mono text-zinc-300">{{ info?.host_caddy_root || '—' }} · {{ info?.host_caddy_admin || '—' }}</dd></div>
             <div class="border-t border-edge pt-2"><dt class="text-zinc-500">容器内数据 / 证书</dt><dd class="mt-1 break-all font-mono text-zinc-400">{{ info?.data_dir }} · {{ info?.certs_dir }}</dd></div>
           </dl>

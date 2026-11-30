@@ -31,6 +31,7 @@ const saving = ref(false)
 const deploying = ref(false)
 const lifecycleBusy = ref('')
 const deployNote = ref('')
+const showDeployModal = ref(false)
 const rollingBack = ref<number | null>(null)
 const selectedService = ref('')
 const diffTitle = ref('')
@@ -108,7 +109,7 @@ async function loadStack() {
       await refreshStacks()
       s = stackByName(name.value)
     }
-    if (!s) throw new Error('Stack 不存在')
+    if (!s) throw new Error('应用不存在')
     const data = await api.get<{ stack: Detail }>(`/stacks/${s.id}?reveal_env=1`)
     detail.value = data.stack
     autoRollback.value = data.stack.auto_rollback
@@ -246,8 +247,14 @@ async function showDeploymentDiff(d: Deployment) {
   }
 }
 
+function openDeploy() {
+  deployNote.value = ''
+  showDeployModal.value = true
+}
+
 async function deploy() {
   if (!stack.value) return
+  showDeployModal.value = false
   error.value = ''
   notice.value = ''
   deploying.value = true
@@ -314,7 +321,7 @@ async function save() {
   error.value = ''
   try {
     await api.put(`/stacks/${stack.value.id}`, { auto_rollback: autoRollback.value })
-    notice.value = 'Stack 设置已保存'
+    notice.value = '应用设置已保存'
     await refreshStacks()
   } catch (err) {
     error.value = (err as Error).message
@@ -325,12 +332,12 @@ async function save() {
 
 async function lifecycle(action: 'start' | 'stop') {
   if (!stack.value) return
-  if (action === 'stop' && !window.confirm('停止当前 Stack 的所有容器？')) return
+  if (action === 'stop' && !window.confirm('停止当前应用的所有容器？')) return
   error.value = ''
   lifecycleBusy.value = action
   try {
     await api.post(`/stacks/${stack.value.id}/${action}`)
-    notice.value = action === 'start' ? 'Stack 已启动' : 'Stack 已停止'
+    notice.value = action === 'start' ? '应用已启动' : '应用已停止'
     await loadStack()
   } catch (err) {
     error.value = (err as Error).message
@@ -342,7 +349,7 @@ async function lifecycle(action: 'start' | 'stop') {
 async function remove() {
   if (!stack.value) return
   const files = window.confirm('同时删除磁盘上的 compose.yaml/.env 目录？选“取消”只删除元数据。')
-  if (!window.confirm(`确认删除 Stack「${stack.value.name}」？`)) return
+  if (!window.confirm(`确认删除应用「${stack.value.name}」？`)) return
   try {
     await api.del(`/stacks/${stack.value.id}?delete_files=${files}`)
     await refreshStacks()
@@ -364,19 +371,17 @@ watch(name, loadStack)
 <template>
   <div>
     <div class="mb-6">
-      <router-link to="/stacks" class="text-xs text-zinc-500 hover:text-accent">← 返回 Stacks</router-link>
+      <router-link to="/stacks" class="text-xs text-zinc-500 hover:text-accent">← 返回应用</router-link>
       <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="font-mono text-2xl font-semibold text-white">{{ name }}</h1>
             <span class="chip">{{ stack?.status || 'unknown' }}</span>
             <span v-if="stack?.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
-            <span class="chip">{{ services.length }} services · {{ runningServices }} running</span>
           </div>
-          <p class="mt-1 font-mono text-xs text-zinc-600">{{ stack?.path }}</p>
         </div>
         <div class="sticky top-0 z-20 -mx-4 flex flex-wrap gap-2 bg-ink/95 px-4 py-2 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-          <button class="btn-ghost" :disabled="deploying" @click="deploy">{{ deploying ? '部署中...' : '部署' }}</button>
+          <button class="btn-ghost" :disabled="deploying" @click="openDeploy">{{ deploying ? '部署中...' : '部署' }}</button>
           <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'healthy'" @click="lifecycle('start')">{{ lifecycleBusy === 'start' ? '启动中...' : '启动' }}</button>
           <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'stopped'" @click="lifecycle('stop')">{{ lifecycleBusy === 'stop' ? '停止中...' : '停止' }}</button>
           <button class="btn-danger" @click="remove">删除</button>
@@ -431,14 +436,16 @@ watch(name, loadStack)
 
       <div class="space-y-4">
         <section class="card p-5">
-          <h2 class="text-sm font-medium text-white">运行状态</h2>
-          <dl class="mt-4 space-y-3 text-sm">
-            <div class="flex justify-between"><dt class="text-zinc-500">状态</dt><dd class="text-zinc-200">{{ stack?.status }}</dd></div>
+          <div class="flex items-start justify-between gap-2">
+            <div><h2 class="text-sm font-medium text-white">应用设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存应用级配置，不保存编辑器里的文件。</p></div>
+            <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存应用设置' }}</button>
+          </div>
+          <label class="mt-4 flex items-center gap-2 text-sm text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 自动回滚</label>
+          <dl class="mt-4 space-y-3 border-t border-edge pt-4 text-sm">
             <div class="flex justify-between"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-200">{{ stack?.source }}</dd></div>
-            <div class="flex justify-between"><dt class="text-zinc-500">自动回滚</dt><dd class="text-zinc-200">{{ autoRollback ? '启用' : '关闭' }}</dd></div>
-            <div><dt class="text-zinc-500">部署备注</dt><dd class="mt-1"><input v-model="deployNote" class="input !py-1.5 text-xs" placeholder="可选，记录本次部署原因" maxlength="200" /></dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">创建时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.created_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">更新时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.updated_at) }}</dd></div>
+            <div><dt class="text-zinc-500">路径</dt><dd class="mt-1 break-all font-mono text-[10px] text-zinc-500">{{ stack?.path }}</dd></div>
           </dl>
         </section>
       </div>
@@ -462,13 +469,6 @@ watch(name, loadStack)
         <p v-if="fileError" class="mt-3 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ fileError }}</p>
         <p v-if="fileLoading" class="mt-3 text-sm text-zinc-500">读取中...</p>
         <textarea v-else v-model="fileContent" class="input mt-3 min-h-[520px] font-mono text-xs leading-5" spellcheck="false" />
-      </section>
-      <section class="card p-5 lg:col-span-2">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 class="text-sm font-medium text-white">Stack 设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存 Stack 级配置，不保存编辑器里的文件内容。</p></div>
-          <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存 Stack 设置' }}</button>
-        </div>
-        <label class="mt-4 flex items-center gap-2 text-sm text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 自动回滚</label>
       </section>
     </div>
 
@@ -566,6 +566,17 @@ watch(name, loadStack)
             </div>
           </section>
         </div>
+      </div>
+    </div>
+
+    <div v-if="showDeployModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click.self="showDeployModal = false">
+      <div class="card w-full max-w-md p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div><h2 class="text-sm font-medium text-white">部署 {{ stack?.name }}</h2><p class="mt-1 text-[10px] text-zinc-500">使用当前 compose.yaml 与 .env 创建新修订。</p></div>
+          <button class="btn-ghost !px-2 text-base" @click="showDeployModal = false">×</button>
+        </div>
+        <label class="mt-4 block"><span class="label">部署备注（可选）</span><input v-model="deployNote" class="input" placeholder="记录本次部署原因" maxlength="200" autofocus /></label>
+        <div class="mt-5 flex justify-end gap-2"><button class="btn-ghost" @click="showDeployModal = false">取消</button><button class="btn-primary" :disabled="deploying" @click="deploy">{{ deploying ? '部署中...' : '确认部署' }}</button></div>
       </div>
     </div>
   </div>

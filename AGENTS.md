@@ -157,7 +157,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 
 ### 5.5 管理端信息架构（方案 B）
 
-- **顶层 4 个入口**：概览（首页 Dashboard）、Stacks、站点、系统；Stacks/站点/系统是 3 个业务大功能，概览是首页。
+- **顶层 4 个入口**：概览（首页 Dashboard）、应用、站点、系统；应用/站点/系统是 3 个业务大功能，概览是首页。
 - 布局：64px 图标栏 + 280px 上下文面板 + 内容区。上下文面板：概览不显示；Stacks 显示 Stack 列表；站点显示站点列表（第一行名称、第二行主域名小字 + 别名数、右侧状态点）；系统显示二级菜单。
 - 概览 Dashboard：全局状态条（Stack/站点/部署队列/Caddy/容器引擎）+ 需要关注（含证书临期/过期）+ 最近部署 + 快捷操作；只读、15s 刷新、不做图表。
 - **Stacks/站点列表支持拖拽排序**：顺序落库（`sort_order`），跨会话保持；仅搜索为空时启用；提供 `Alt+↑/↓` 键盘排序；排序冲突 `409` 后刷新列表。
@@ -165,7 +165,8 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - Stack 详情用顶部操作栏 + 页签（概览、编排、历史、日志、终端）；编排页左侧文件列表（compose.yaml/.env/config.yaml 等），右侧切换编辑；概览列出每个 service 的镜像/状态/health/副本/端口/容器；历史按 deployment 展示镜像变更/修订差异并可回滚；日志可筛 service，终端 service 用下拉。容器部署引擎状态属于全局，只在 Dashboard 展示。
 - 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
 - 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看/导出，私钥 `0600` 且 API/UI 永不回显；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
-- Stack 详情顶部只放部署/启动/停止/删除；“保存 Stack 设置”放编排页，只保存 auto_rollback 等 Stack 级配置，不保存编辑器文件；编辑器单独“保存文件”。
+- 应用详情顶部只放部署/启动/停止/删除；概览右栏“应用设置”只保存 auto_rollback 等应用级配置；编排页编辑器单独“保存文件”；部署备注在部署弹窗填写。
+- 一级菜单中文统一为“概览 / 应用 / 站点 / 系统”；英文小标题仅作上下文装饰：OVERVIEW / STACKS / SITES / SYSTEM。API 与技术文档仍用 Stack。
 - 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
 - 管理域名切换：新域名先解析检查，切换后 Caddy 重推；失败自动恢复旧域名；始终保留 `127.0.0.1:8080` 兜底。
 - TOTP：admin 可扫码绑定；登录密码后追加 6 位验证码；无恢复码；`DOCOMPOSE_ADMIN_RESET=1` 启动一次可清除 TOTP/撤销会话，若同时提供 `DOCOMPOSE_ADMIN_PASSWORD` 则更新密码。
@@ -283,7 +284,7 @@ docker compose up -d --build
 - 禁止 `./stacks:/stacks` 这类容器内外路径不一致的挂载。
 - 禁止把 Caddy 配置为 host 网络（已定为 bridge `docompose-edge` + 动态接入）；禁止假设仅监听 `127.0.0.1` 的宿主服务能被桥接 Caddy 访问。
 - 禁止无鉴权暴露管理端、Docker Socket、Caddy Admin。
-- 禁止管理端出现三级菜单；顶层固定 4 项（概览/Stacks/站点/系统），详情用页签/抽屉。
+- 禁止管理端出现三级菜单；顶层固定 4 项（概览/应用/站点/系统），详情用页签/抽屉。
 - 禁止创建未受控的 wildcard；wildcard site 只允许单 label `*.example.com`、根域全局唯一、无别名，并明确上游；精确站点优先。
 - 禁止 Dashboard 复制完整列表或做重图表；只做摘要、需要关注和跳转。
 - 禁止全量日志落库、无界 goroutine、无超时外部调用。
@@ -310,7 +311,7 @@ docker compose up -d --build
 3. 业务 Stack 目录在宿主机与容器内使用相同绝对路径；Docker Socket 以 root/固定 GID 访问。
 4. 管理员使用账号/密码 + Argon2id + 服务端会话 + CSRF；首次由环境变量初始化。
 5. Stack `.env` 在 MVP 明文 `0600` 不加密；Webhook 凭证用 `APP_SECRET_KEY` 派生密钥加密。
-6. 管理前端使用 Vue 3 + Vite + TypeScript + Tailwind CSS；界面采用方案 B：顶层概览/Stacks/站点/系统，Stacks/Sites 列表可拖拽排序，系统下放 API Token、告警、系统设置、证书二级菜单。
+6. 管理前端使用 Vue 3 + Vite + TypeScript + Tailwind CSS；界面采用方案 B：顶层概览/应用/站点/系统，应用与站点列表可拖拽排序，系统下放 API Token、告警、系统设置、证书二级菜单。
 7. 手动证书使用全局池，私钥 `0600`，仅 admin 会话/admin Token 上传/轮换/删除/改名/查看公钥 PEM；UI 显示到期提示；30/7/1 天/过期触发 `certificate.expiring` Webhook，轮换后重置。
 8. 未匹配 HTTPS 域名接受 TLS 握手失败，不引入泛证书/on-demand；HTTP 未匹配返回 404。
 

@@ -108,7 +108,7 @@ async function doLogout() {
       <button class="mb-6 flex h-9 w-9 items-center justify-center rounded-xl bg-accent font-black text-zinc-950" title="管理控制台" @click="router.push('/overview')">◆</button>
       <nav class="flex flex-1 flex-col gap-2">
         <button class="rail-btn" :class="{ active: section === 'overview' }" title="概览" @click="router.push('/overview')"><Icon name="overview" /></button>
-        <button class="rail-btn" :class="{ active: section === 'stacks' }" title="Stacks" @click="goStacks"><Icon name="stacks" /></button>
+        <button class="rail-btn" :class="{ active: section === 'stacks' }" title="应用" @click="goStacks"><Icon name="stacks" /></button>
         <button class="rail-btn" :class="{ active: section === 'sites' }" title="站点" @click="goSites"><Icon name="sites" /></button>
         <button class="rail-btn" :class="{ active: section === 'system' }" title="系统" @click="router.push('/system/settings')"><Icon name="system" /></button>
       </nav>
@@ -120,11 +120,11 @@ async function doLogout() {
       <div class="border-b border-edge px-4 py-4">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-600">{{ section === 'system' ? '系统' : section === 'stacks' ? 'Stacks' : '站点' }}</p>
-            <h1 class="mt-1 text-lg font-semibold text-white">{{ section === 'system' ? '系统管理' : section === 'stacks' ? '编排栈' : '站点' }}</h1>
+            <p class="text-[10px] uppercase tracking-[0.2em] text-zinc-600">{{ section === 'system' ? 'SYSTEM' : section === 'stacks' ? 'STACKS' : 'SITES' }}</p>
+            <h1 class="mt-1 text-lg font-semibold text-white">{{ section === 'system' ? '系统' : section === 'stacks' ? '应用' : '站点' }}</h1>
           </div>
           <div class="flex items-center gap-1">
-            <button v-if="section === 'stacks'" class="btn-ghost !px-2" title="新建 Stack" @click="newStack"><Icon name="plus" :size="16" /></button>
+            <button v-if="section === 'stacks'" class="btn-ghost !px-2" title="新建应用" @click="newStack"><Icon name="plus" :size="16" /></button>
             <button v-if="section === 'sites'" class="btn-ghost !px-2" title="新建站点" @click="newSite"><Icon name="plus" :size="16" /></button>
             <button class="btn-ghost !px-2 text-base lg:hidden" title="关闭" @click="mobilePanel = false">×</button>
           </div>
@@ -148,7 +148,7 @@ async function doLogout() {
             </router-link>
           </template>
         </draggable>
-        <div v-if="!filteredStacks.length" class="px-3 py-8 text-center text-xs text-zinc-600">还没有 Stack</div>
+        <div v-if="!filteredStacks.length" class="px-3 py-8 text-center text-xs text-zinc-600">还没有应用</div>
       </div>
 
       <div v-if="section === 'sites'" class="flex-1 overflow-y-auto p-2">
@@ -196,7 +196,7 @@ async function doLogout() {
     </main>
     <nav class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-edge bg-[#0e1115]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <button class="flex flex-col items-center gap-1 py-2 text-[10px]" :class="section === 'overview' ? 'text-accent' : 'text-zinc-500'" @click="mobileGo('overview')"><Icon name="overview" :size="18" />概览</button>
-      <button class="flex flex-col items-center gap-1 py-2 text-[10px]" :class="section === 'stacks' ? 'text-accent' : 'text-zinc-500'" @click="mobileGo('stacks')"><Icon name="stacks" :size="18" />Stacks</button>
+      <button class="flex flex-col items-center gap-1 py-2 text-[10px]" :class="section === 'stacks' ? 'text-accent' : 'text-zinc-500'" @click="mobileGo('stacks')"><Icon name="stacks" :size="18" />应用</button>
       <button class="flex flex-col items-center gap-1 py-2 text-[10px]" :class="section === 'sites' ? 'text-accent' : 'text-zinc-500'" @click="mobileGo('sites')"><Icon name="sites" :size="18" />站点</button>
       <button class="flex flex-col items-center gap-1 py-2 text-[10px]" :class="section === 'system' ? 'text-accent' : 'text-zinc-500'" @click="mobileGo('system')"><Icon name="system" :size="18" />系统</button>
     </nav>

@@ -82,7 +82,7 @@ function deploymentStatus(s: string) {
     <div v-if="counts" class="card overflow-hidden">
       <div class="grid divide-y divide-edge sm:grid-cols-2 sm:divide-x xl:grid-cols-5 xl:divide-y-0">
         <div class="p-4">
-          <div class="flex items-center justify-between text-xs text-zinc-500"><span>编排栈</span><span class="font-mono text-zinc-600">stack</span></div>
+          <div class="flex items-center justify-between text-xs text-zinc-500"><span>应用</span><span class="font-mono text-zinc-600">stack</span></div>
           <p class="mt-3 text-2xl font-semibold text-white">{{ counts.stacks_running }}<span class="text-base text-zinc-600"> / {{ counts.stacks_total }}</span></p>
           <p class="mt-1 text-xs" :class="counts.stacks_unhealthy ? 'text-red-300' : 'text-zinc-500'">{{ counts.stacks_unhealthy }} 个异常</p>
         </div>
@@ -104,7 +104,7 @@ function deploymentStatus(s: string) {
         <div class="p-4">
           <div class="flex items-center justify-between text-xs text-zinc-500"><span>容器引擎</span><span class="font-mono text-zinc-600">docker</span></div>
           <p class="mt-3 flex items-center gap-2 text-lg font-medium" :class="data?.engine_available ? 'text-emerald-300' : 'text-amber-300'"><span class="h-2 w-2 rounded-full" :class="data?.engine_available ? 'bg-emerald-400' : 'bg-amber-400'" />{{ data?.engine_available ? '可用' : '不可用' }}</p>
-          <p class="mt-1 text-xs text-zinc-500">所有 Stack 共享</p>
+          <p class="mt-1 text-xs text-zinc-500">所有应用共享</p>
         </div>
       </div>
     </div>
@@ -133,7 +133,7 @@ function deploymentStatus(s: string) {
           <h2 class="text-sm font-medium text-white">快捷操作</h2>
         </div>
         <div class="grid gap-2 p-4">
-          <router-link to="/stacks?new=1" class="btn-ghost justify-between"><span>新建 Stack</span><span class="text-zinc-600">→</span></router-link>
+          <router-link to="/stacks?new=1" class="btn-ghost justify-between"><span>新建应用</span><span class="text-zinc-600">→</span></router-link>
           <router-link to="/sites?new=1" class="btn-ghost justify-between"><span>新建站点</span><span class="text-zinc-600">→</span></router-link>
           <router-link to="/system/certificates" class="btn-ghost justify-between"><span>管理证书</span><span class="text-zinc-600">→</span></router-link>
           <router-link to="/system/tokens" class="btn-ghost justify-between"><span>创建 API Token</span><span class="text-zinc-600">→</span></router-link>
@@ -149,7 +149,7 @@ function deploymentStatus(s: string) {
       <div v-if="!recent.length" class="px-4 py-10 text-center text-sm text-zinc-600">还没有部署记录</div>
       <table v-else class="w-full text-left text-sm">
         <thead class="border-b border-edge text-[10px] uppercase tracking-wide text-zinc-600">
-          <tr><th class="px-4 py-2 font-medium">Stack</th><th class="px-4 py-2 font-medium">状态</th><th class="px-4 py-2 font-medium">触发</th><th class="px-4 py-2 font-medium">时间</th></tr>
+          <tr><th class="px-4 py-2 font-medium">应用</th><th class="px-4 py-2 font-medium">状态</th><th class="px-4 py-2 font-medium">触发</th><th class="px-4 py-2 font-medium">时间</th></tr>
         </thead>
         <tbody class="divide-y divide-edge">
           <tr v-for="d in recent" :key="d.id">

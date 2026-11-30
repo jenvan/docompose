@@ -125,7 +125,7 @@ async function loadConfig() {
 async function save() {
   if (!site.value) return
   if (form.upstream_type === 'service' && (!form.stack_id || !form.service_name || !form.service_port)) {
-    error.value = 'Stack 服务上游必须选择 Stack、Service 和端口'
+    error.value = '应用服务上游必须选择应用、服务名称和端口'
     return
   }
   saving.value = true
@@ -200,13 +200,13 @@ watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
           <div class="rounded-lg border border-edge bg-ink p-3">
             <span class="label">上游</span>
             <div class="mt-2 grid gap-3 sm:grid-cols-2">
-              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">类型</span><select v-model="form.upstream_type" class="input"><option value="service">Stack 服务</option><option value="host">宿主机服务</option></select></label>
-              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">Stack</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择 Stack</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>
+              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">应用</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择应用</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
               <label v-else class="block"><span class="mb-1 block text-[10px] text-zinc-500">地址</span><input v-model="form.upstream" class="input font-mono" placeholder="127.0.0.1:8080" /></label>
               <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">Service</span><select v-model="form.service_name" class="input"><option value="">选择 Service</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
               <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">容器端口</span><select v-if="portOptions.length" v-model.number="form.service_port" class="input"><option :value="0">选择端口</option><option v-for="p in portOptions" :key="p" :value="p">{{ p }}</option></select><input v-else v-model.number="form.service_port" type="number" min="1" max="65535" class="input font-mono" placeholder="8080" /></label>
             </div>
-            <p v-if="form.upstream_type === 'service'" class="mt-2 text-[10px] text-zinc-500">实际上游：<span class="font-mono text-zinc-300">{{ form.service_name || '—' }}:{{ form.service_port || '—' }}</span>（Caddy 直接通过 Stack 网络访问容器端口，无需发布到宿主机）</p>
+            <p v-if="form.upstream_type === 'service'" class="mt-2 text-[10px] text-zinc-500">实际上游：<span class="font-mono text-zinc-300">{{ form.service_name || '—' }}:{{ form.service_port || '—' }}</span>（Caddy 直接通过应用网络访问容器端口，无需发布到宿主机）</p>
           </div>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用站点</label>
           <div class="flex justify-end"><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存修改' }}</button></div>

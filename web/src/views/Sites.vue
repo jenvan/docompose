@@ -61,7 +61,7 @@ async function onStackChange() {
 
 async function create() {
   if (form.upstream_type === 'service' && (!form.stack_id || !form.service_name || !form.service_port)) {
-    error.value = '请选择 Stack、Service 和端口'
+    error.value = '请选择应用、服务名称和端口'
     return
   }
   error.value = ''
@@ -133,12 +133,12 @@ function statusClass(s: Site) {
         <label class="block lg:col-span-2"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app1.example.com'" required /></label>
         <label v-if="form.kind === 'exact'" class="block lg:col-span-2"><span class="label">别名（每行一个，或用逗号分隔）</span><textarea v-model="form.aliases" class="input min-h-[90px] font-mono text-xs" placeholder="www.app1.example.com" /></label>
         <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一个 DNS label（例如 *.test.zhuli.net 匹配 foo.test.zhuli.net）；精确站点优先；一个根域只能有一个泛域名 site。</p>
-        <label class="block"><span class="label">上游类型</span><select v-model="form.upstream_type" class="input"><option value="service">Stack 服务</option><option value="host">宿主机服务</option></select></label>
+        <label class="block"><span class="label">上游类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>
         <template v-if="form.upstream_type === 'service'">
-          <label class="block"><span class="label">Stack</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择 Stack</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
+          <label class="block"><span class="label">应用</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择应用</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
           <label class="block"><span class="label">Service</span><select v-model="form.service_name" class="input"><option value="">选择 Service</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
           <label class="block"><span class="label">容器端口</span><select v-if="portOptions.length" v-model.number="form.service_port" class="input"><option :value="0">选择端口</option><option v-for="p in portOptions" :key="p" :value="p">{{ p }}</option></select><input v-else v-model.number="form.service_port" type="number" min="1" max="65535" class="input font-mono" placeholder="8080" /></label>
-          <p class="text-[10px] text-zinc-500 lg:col-span-2">Caddy 直接通过 Stack 网络访问容器端口，不需要发布到宿主机。</p>
+          <p class="text-[10px] text-zinc-500 lg:col-span-2">Caddy 直接通过应用网络访问容器端口，不需要发布到宿主机。</p>
         </template>
         <label v-else class="block"><span class="label">上游地址</span><input v-model="form.upstream" class="input font-mono" placeholder="127.0.0.1:8080" required /></label>
         <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label>
