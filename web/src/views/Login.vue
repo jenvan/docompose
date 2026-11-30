@@ -36,15 +36,15 @@ async function submit() {
   <div class="flex min-h-screen items-center justify-center bg-ink px-4">
     <div class="w-full max-w-sm">
       <div class="mb-8 flex items-center gap-3">
-        <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-lg font-black text-zinc-950">◆</div>
+        <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-lg font-black text-zinc-950">D</div>
         <div>
-          <h1 class="text-xl font-semibold tracking-tight text-white">管理控制台</h1>
+          <h1 class="text-xl font-semibold tracking-tight text-white">Docompose</h1>
           <p class="text-xs text-zinc-500">单机 Compose 管理面板</p>
         </div>
       </div>
       <form class="card p-6" @submit.prevent="submit">
         <h2 class="text-base font-medium text-white">登录管理端</h2>
-        <p class="mt-1 text-xs text-zinc-500">使用管理员账号登录</p>
+        <p class="mt-1 text-xs text-zinc-500">使用管理员账号进入控制台</p>
         <div class="mt-5 space-y-4">
           <label class="block">
             <span class="label">用户名</span>
@@ -64,7 +64,7 @@ async function submit() {
         <button class="btn-primary mt-5 w-full" :disabled="loading">
           {{ loading ? '登录中...' : '登录' }}
         </button>
-        <p class="mt-5 text-center text-[10px] text-zinc-600">单实例 · 文件为源</p>
+        <p class="mt-5 text-center text-[10px] text-zinc-600">Docompose · 单实例 · 文件为源</p>
       </form>
     </div>
   </div>

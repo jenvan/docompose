@@ -51,7 +51,7 @@ func TestCreateUpdateAndSnapshot(t *testing.T) {
 		t.Fatalf("mask failed: %q", masked)
 	}
 	env := "A=2\n"
-	if _, err := svc.Update(ctx, d.Stack.ID, nil, &env, nil); err != nil {
+	if _, err := svc.Update(ctx, d.Stack.ID, nil, &env, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	revs, err := st.ListRevisions(ctx, d.Stack.ID, 10)

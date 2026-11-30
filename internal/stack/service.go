@@ -126,7 +126,7 @@ func (s *Service) Create(ctx context.Context, name, compose, env string) (*Detai
 	return s.Get(ctx, st.ID)
 }
 
-func (s *Service) Update(ctx context.Context, id int64, compose, env *string, autoRollback *bool) (*Detail, error) {
+func (s *Service) Update(ctx context.Context, id int64, compose, env *string, autoRollback *bool, deployTimeout *int) (*Detail, error) {
 	st, err := s.Store.GetStack(ctx, id)
 	if err != nil {
 		return nil, err
@@ -154,6 +154,14 @@ func (s *Service) Update(ctx context.Context, id int64, compose, env *string, au
 	}
 	if autoRollback != nil {
 		if err := s.Store.SetStackAutoRollback(ctx, id, *autoRollback); err != nil {
+			return nil, err
+		}
+	}
+	if deployTimeout != nil {
+		if *deployTimeout < 10 || *deployTimeout > 86400 {
+			return nil, fmt.Errorf("%w: deploy timeout must be between 10 and 86400 seconds", ErrValidation)
+		}
+		if err := s.Store.SetStackDeployTimeout(ctx, id, *deployTimeout); err != nil {
 			return nil, err
 		}
 	}

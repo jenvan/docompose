@@ -41,6 +41,17 @@ func (s *Server) handleListStacks(w http.ResponseWriter, r *http.Request) {
 		if s.allowedStack(u, st.Name) {
 			if services, err := s.Stacks.Catalog(r.Context(), st.ID); err == nil {
 				st.ServiceCount = len(services)
+				seen := map[string]struct{}{}
+				for _, svc := range services {
+					if svc.Image == "" {
+						continue
+					}
+					if _, ok := seen[svc.Image]; ok {
+						continue
+					}
+					seen[svc.Image] = struct{}{}
+					st.Images = append(st.Images, svc.Image)
+				}
 			}
 			st.Dirty = s.Stacks.Dirty(r.Context(), &st)
 			filtered = append(filtered, st)
@@ -124,14 +135,15 @@ func (s *Server) handleUpdateStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Compose      *string `json:"compose"`
-		Env          *string `json:"env"`
-		AutoRollback *bool   `json:"auto_rollback"`
+		Compose              *string `json:"compose"`
+		Env                  *string `json:"env"`
+		AutoRollback         *bool   `json:"auto_rollback"`
+		DeployTimeoutSeconds *int    `json:"deploy_timeout_seconds"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
 	}
-	detail, err := s.Stacks.Update(r.Context(), id, in.Compose, in.Env, in.AutoRollback)
+	detail, err := s.Stacks.Update(r.Context(), id, in.Compose, in.Env, in.AutoRollback, in.DeployTimeoutSeconds)
 	if err != nil {
 		writeStackError(w, err)
 		return
@@ -671,9 +683,9 @@ func (s *Server) handleUpdateStackFile(w http.ResponseWriter, r *http.Request) {
 	if name == "compose.yaml" || name == ".env" {
 		var detail *stack.Detail
 		if name == "compose.yaml" {
-			detail, err = s.Stacks.Update(r.Context(), id, strPtr(string(data)), nil, nil)
+			detail, err = s.Stacks.Update(r.Context(), id, strPtr(string(data)), nil, nil, nil)
 		} else {
-			detail, err = s.Stacks.Update(r.Context(), id, nil, strPtr(string(data)), nil)
+			detail, err = s.Stacks.Update(r.Context(), id, nil, strPtr(string(data)), nil, nil)
 		}
 		if err != nil {
 			writeStackError(w, err)

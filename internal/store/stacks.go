@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Store) ListStacks(ctx context.Context) ([]Stack, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, status, source, auto_rollback, sort_order, created_at, updated_at FROM stacks ORDER BY sort_order, name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, status, source, auto_rollback, deploy_timeout_seconds, sort_order, created_at, updated_at FROM stacks ORDER BY sort_order, name`)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (s *Store) ListStacks(ctx context.Context) ([]Stack, error) {
 }
 
 func (s *Store) GetStack(ctx context.Context, id int64) (*Stack, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, name, path, status, source, auto_rollback, sort_order, created_at, updated_at FROM stacks WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, name, path, status, source, auto_rollback, deploy_timeout_seconds, sort_order, created_at, updated_at FROM stacks WHERE id = ?`, id)
 	st, err := scanStack(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -37,7 +37,7 @@ func (s *Store) GetStack(ctx context.Context, id int64) (*Stack, error) {
 }
 
 func (s *Store) GetStackByName(ctx context.Context, name string) (*Stack, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, name, path, status, source, auto_rollback, sort_order, created_at, updated_at FROM stacks WHERE name = ?`, name)
+	row := s.db.QueryRowContext(ctx, `SELECT id, name, path, status, source, auto_rollback, deploy_timeout_seconds, sort_order, created_at, updated_at FROM stacks WHERE name = ?`, name)
 	st, err := scanStack(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -56,7 +56,7 @@ func scanStack(sc stackScanner) (*Stack, error) {
 	st := &Stack{}
 	var auto int
 	var created, updated string
-	if err := sc.Scan(&st.ID, &st.Name, &st.Path, &st.Status, &st.Source, &auto, &st.SortOrder, &created, &updated); err != nil {
+	if err := sc.Scan(&st.ID, &st.Name, &st.Path, &st.Status, &st.Source, &auto, &st.DeployTimeoutSeconds, &st.SortOrder, &created, &updated); err != nil {
 		return nil, err
 	}
 	st.AutoRollback = auto != 0
@@ -91,6 +91,11 @@ func (s *Store) SetStackStatus(ctx context.Context, id int64, status string) err
 
 func (s *Store) SetStackAutoRollback(ctx context.Context, id int64, enabled bool) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE stacks SET auto_rollback = ?, updated_at = ? WHERE id = ?`, boolInt(enabled), now(), id)
+	return err
+}
+
+func (s *Store) SetStackDeployTimeout(ctx context.Context, id int64, seconds int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE stacks SET deploy_timeout_seconds = ?, updated_at = ? WHERE id = ?`, seconds, now(), id)
 	return err
 }
 

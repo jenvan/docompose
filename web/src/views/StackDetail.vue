@@ -25,6 +25,7 @@ const fileLoading = ref(false)
 const fileSaving = ref(false)
 const fileError = ref('')
 const autoRollback = ref(true)
+const deployTimeout = ref(600)
 const error = ref('')
 const notice = ref('')
 const saving = ref(false)
@@ -114,6 +115,7 @@ async function loadStack() {
     const data = await api.get<{ stack: Detail }>(`/stacks/${s.id}?reveal_env=1`)
     detail.value = data.stack
     autoRollback.value = data.stack.auto_rollback
+    deployTimeout.value = data.stack.deploy_timeout_seconds || 600
     const svc = await api.get<{ services: StackService[] }>(`/stacks/${s.id}/services`)
     services.value = svc.services || []
     if (!selectedService.value || !services.value.some((v) => v.name === selectedService.value)) {
@@ -209,6 +211,15 @@ function imageChanges(d: Deployment, idx: number): string[] {
   }
   return out
 }
+function deploymentStatusLabel(status: string) {
+  if (status === 'running') return '部署中'
+  if (status === 'succeeded') return '成功'
+  if (status === 'failed') return '失败'
+  if (status === 'rolled_back') return '已回滚'
+  if (status === 'rollback_failed') return '回滚失败'
+  return status
+}
+
 function canRollback(d: Deployment) {
   return (d.status === 'succeeded' || d.status === 'rolled_back') && !!d.revision_id && deployments.value[0]?.id !== d.id
 }
@@ -321,7 +332,7 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    await api.put(`/stacks/${stack.value.id}`, { auto_rollback: autoRollback.value })
+    await api.put(`/stacks/${stack.value.id}`, { auto_rollback: autoRollback.value, deploy_timeout_seconds: Number(deployTimeout.value) || 600 })
     notice.value = '应用设置已保存'
     await refreshStacks()
   } catch (err) {
@@ -427,15 +438,14 @@ watch(name, loadStack)
                   <span v-for="c in svc.containers" :key="c.id" class="chip font-mono text-zinc-500">{{ c.name }}</span>
                 </div>
               </div>
-              <div class="flex min-w-[14rem] flex-col items-end gap-2">
-                <div class="flex w-full gap-1">
-                  <input v-model="tagInputs[svc.name]" class="input !py-1.5 font-mono text-xs" :placeholder="`新 tag，如 v1.2.3（当前 ${svc.image || '无镜像'}）`" autocomplete="off" />
-                  <button class="btn-ghost whitespace-nowrap !px-2.5 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署此 tag' }}</button>
-                </div>
-                <div class="flex gap-1">
-                  <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'logs')">日志</button>
-                  <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'terminal')">终端</button>
-                </div>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-edge/60 pt-3">
+              <span class="text-[10px] text-zinc-500">按 tag 部署</span>
+              <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入新 tag，如 v1.2.3" autocomplete="off" />
+              <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署' }}</button>
+              <div class="ml-auto flex gap-1">
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'logs')">日志</button>
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'terminal')">终端</button>
               </div>
             </div>
           </div>
@@ -449,11 +459,12 @@ watch(name, loadStack)
             <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存应用设置' }}</button>
           </div>
           <label class="mt-4 flex items-center gap-2 text-sm text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 自动回滚</label>
+          <label class="mt-3 flex items-center justify-between gap-3 text-sm text-zinc-200"><span>部署超时</span><span class="flex items-center gap-2"><input v-model.number="deployTimeout" type="number" min="10" max="86400" class="input !w-24 !py-1.5 text-right font-mono text-xs" /><span class="text-[10px] text-zinc-500">秒</span></span></label>
           <dl class="mt-4 space-y-3 border-t border-edge pt-4 text-sm">
             <div class="flex justify-between"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-200">{{ stack?.source }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">创建时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.created_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">更新时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.updated_at) }}</dd></div>
-            <div><dt class="text-zinc-500">路径</dt><dd class="mt-1 break-all font-mono text-[10px] text-zinc-500">{{ stack?.path }}</dd></div>
+            <div class="flex items-start justify-between gap-3"><dt class="shrink-0 text-zinc-500">路径</dt><dd class="min-w-0 truncate text-right font-mono text-[10px] text-zinc-500" :title="stack?.path">{{ stack?.path }}</dd></div>
           </dl>
         </section>
       </div>
@@ -494,7 +505,7 @@ watch(name, loadStack)
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-mono text-sm text-zinc-200">#{{ d.id }}</span>
-                  <span class="chip" :class="d.status === 'succeeded' || d.status === 'rolled_back' ? 'border-emerald-900/60 text-emerald-300' : d.status === 'failed' || d.status === 'rollback_failed' ? 'border-red-900/60 text-red-300' : ''">{{ d.status }}</span>
+                  <span class="chip" :class="d.status === 'succeeded' || d.status === 'rolled_back' ? 'border-emerald-900/60 text-emerald-300' : d.status === 'failed' || d.status === 'rollback_failed' ? 'border-red-900/60 text-red-300' : d.status === 'running' ? 'border-amber-900/60 text-amber-300' : ''">{{ deploymentStatusLabel(d.status) }}</span>
                   <span class="chip">{{ d.trigger_type }}</span>
                   <span v-if="idx === 0" class="chip border-accent/40 text-accent">当前</span>
                   <span v-if="d.rollback_of" class="chip">rollback of #{{ d.rollback_of }}</span>

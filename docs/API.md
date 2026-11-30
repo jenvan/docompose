@@ -306,6 +306,8 @@ curl -fsS "$BASE/stacks/1/deployments?limit=30" -H "Authorization: Bearer $TOKEN
 curl -fsS "$BASE/stacks/1/revisions/12/diff" -H "Authorization: Bearer $TOKEN"
 ```
 
+更新应用设置支持 `auto_rollback` 和 `deploy_timeout_seconds`（10–86400，默认 600）。部署超时后历史记录为失败，不再永久停留在 running。
+
 `revisions/{revision}/diff` 返回该修订快照与**当前** compose/.env 的 unified diff；`.env` 值脱敏。
 
 历史页 deployment 的“查看变更”使用：

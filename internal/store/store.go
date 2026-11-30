@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS stacks (
   status TEXT NOT NULL DEFAULT 'idle',
   source TEXT NOT NULL DEFAULT 'created',
   auto_rollback INTEGER NOT NULL DEFAULT 1,
+  deploy_timeout_seconds INTEGER NOT NULL DEFAULT 600,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -250,6 +251,9 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
 		return err
 	}
 	if err := s.ensureColumn("sites", "kind", "TEXT NOT NULL DEFAULT 'exact'"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("stacks", "deploy_timeout_seconds", "INTEGER NOT NULL DEFAULT 600"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("api_tokens", "paused_at", "TEXT"); err != nil {

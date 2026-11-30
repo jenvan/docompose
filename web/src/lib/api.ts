@@ -130,8 +130,10 @@ export type Stack = {
   status: string
   source: string
   auto_rollback: boolean
+  deploy_timeout_seconds: number
   sort_order: number
   service_count?: number
+  images?: string[]
   dirty?: boolean
   created_at: string
   updated_at: string

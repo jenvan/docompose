@@ -159,14 +159,15 @@ function statusClass(s: string) {
             <div class="flex flex-wrap items-center gap-2">
               <router-link :to="`/stacks/${s.name}`" class="font-mono text-sm text-white hover:text-accent">{{ s.name }}</router-link>
               <span v-if="s.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
+              <span class="chip">{{ s.auto_rollback ? '自动回滚' : '手动回滚' }}</span>
             </div>
             <p class="mt-1 text-[10px] text-zinc-500">{{ s.service_count ?? 0 }} 个服务 · {{ s.source === 'adopted' ? '已接管' : '已创建' }}</p>
+            <p v-if="s.images?.length" class="mt-0.5 truncate font-mono text-[10px] text-zinc-500">{{ s.images.join(' · ') }}</p>
             <p class="mt-0.5 truncate font-mono text-[10px] text-zinc-600">{{ s.path }}</p>
           </div>
           <div class="flex shrink-0 flex-col items-end gap-2">
             <div class="text-right text-[10px] text-zinc-600">
-              <p>{{ s.auto_rollback ? '自动回滚' : '手动回滚' }}</p>
-              <p class="mt-0.5">更新 {{ formatDate(s.updated_at) }}</p>
+              <p>更新 {{ formatDate(s.updated_at) }}</p>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[10px]" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</span>

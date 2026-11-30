@@ -222,7 +222,6 @@ watch(id, load)
             </div>
             <p v-if="form.upstream_type === 'service'" class="mt-2 text-[10px] text-zinc-500">实际上游：<span class="font-mono text-zinc-300">{{ form.service_name || '—' }}:{{ form.service_port || '—' }}</span>（Caddy 直接通过应用网络访问容器端口，无需发布到宿主机）</p>
           </div>
-          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用站点</label>
         </form>
       </section>
 

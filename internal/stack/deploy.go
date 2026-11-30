@@ -33,6 +33,18 @@ func (s *Service) Deploy(ctx context.Context, stackID int64, triggerType, trigge
 	return s.DeployWithOptions(ctx, stackID, triggerType, triggeredBy, DeployOptions{})
 }
 
+func (s *Service) setStackStatus(ctx context.Context, stackID int64, status string) {
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_ = s.Store.SetStackStatus(fctx, stackID, status)
+}
+
+func (s *Service) finishDeployment(ctx context.Context, id int64, status, digests, errText string) {
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_ = s.Store.FinishDeployment(fctx, id, status, digests, errText)
+}
+
 func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerType, triggeredBy string, opts DeployOptions) (*store.Deployment, error) {
 	if s.Engine == nil {
 		return nil, ErrNoEngine
@@ -58,29 +70,39 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 	}
 	rev, err := s.snapshot(ctx, stackID, detail.Compose, detail.Env, "pre_deploy")
 	if err != nil {
-		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
+		s.setStackStatus(ctx, stackID, "failed")
 		return nil, err
 	}
 	dep, err := s.Store.CreateDeployment(ctx, stackID, &rev.ID, nil, triggerType, triggeredBy, "running", opts.Note)
 	if err != nil {
-		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
+		s.setStackStatus(ctx, stackID, "failed")
 		return nil, err
 	}
 	override, err := s.writeTagOverride(st, opts.Tags)
 	if err != nil {
-		_ = s.Store.FinishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
-		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
+		s.finishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
+		s.setStackStatus(ctx, stackID, "failed")
 		return nil, err
 	}
 	if override != "" {
 		defer func() { _ = os.Remove(override) }()
 	}
-	result, err := s.Engine.Up(ctx, compose.Spec{
+	upCtx := ctx
+	timeout := time.Duration(st.DeployTimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	upCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	result, err := s.Engine.Up(upCtx, compose.Spec{
 		Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env", OverrideFile: override,
 	})
+	if err != nil && errors.Is(err, context.DeadlineExceeded) {
+		err = fmt.Errorf("deploy timed out after %s: %w", timeout, err)
+	}
 	if err != nil {
-		_ = s.Store.FinishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
-		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
+		s.finishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
+		s.setStackStatus(ctx, stackID, "failed")
 		s.emit(ctx, alerts.EventDeployFailed, fmt.Sprintf("%d:%d", st.ID, dep.ID), map[string]any{"stack": st.Name, "deployment_id": dep.ID, "error": err.Error()})
 		if triggerType != "manual" && st.AutoRollback {
 			if target, err := s.previousSuccessfulDeployment(ctx, st.ID, dep.ID); err == nil {
@@ -90,8 +112,8 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 		return nil, err
 	}
 	digests, _ := json.Marshal(result.Digests)
-	_ = s.Store.FinishDeployment(ctx, dep.ID, "succeeded", string(digests), "")
-	_ = s.Store.SetStackStatus(ctx, stackID, "healthy")
+	s.finishDeployment(ctx, dep.ID, "succeeded", string(digests), "")
+	s.setStackStatus(ctx, stackID, "healthy")
 	if s.Caddy != nil {
 		if err := s.Caddy.Push(ctx); err != nil {
 			s.emit(ctx, alerts.EventCaddyPushFailed, "global", map[string]any{"stack": st.Name, "error": err.Error()})
@@ -162,24 +184,34 @@ func (s *Service) rollbackToDeployment(ctx context.Context, st *store.Stack, tar
 	if override != "" {
 		defer func() { _ = os.Remove(override) }()
 	}
-	_ = s.Store.SetStackStatus(ctx, st.ID, "rolling_back")
+	s.setStackStatus(ctx, st.ID, "rolling_back")
 	rollbackOf := target.ID
 	dep, err := s.Store.CreateDeployment(ctx, st.ID, &rev.ID, &rollbackOf, triggerType, triggeredBy, "running", "")
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.Engine.Up(ctx, compose.Spec{
+	upCtx := ctx
+	timeout := time.Duration(st.DeployTimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	upCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	result, err := s.Engine.Up(upCtx, compose.Spec{
 		Name: st.Name, Dir: st.Path, ComposeFile: filepath.Join(st.Path, "compose.yaml"), EnvFile: filepath.Join(st.Path, ".env"), OverrideFile: override,
 	})
+	if err != nil && errors.Is(err, context.DeadlineExceeded) {
+		err = fmt.Errorf("rollback timed out after %s: %w", timeout, err)
+	}
 	if err != nil {
-		_ = s.Store.FinishDeployment(ctx, dep.ID, "rollback_failed", "{}", err.Error())
-		_ = s.Store.SetStackStatus(ctx, st.ID, "failed")
+		s.finishDeployment(ctx, dep.ID, "rollback_failed", "{}", err.Error())
+		s.setStackStatus(ctx, st.ID, "failed")
 		s.emit(ctx, alerts.EventRollbackFailed, fmt.Sprintf("%d:%d", st.ID, dep.ID), map[string]any{"stack": st.Name, "deployment_id": dep.ID, "error": err.Error()})
 		return nil, err
 	}
 	digests, _ := json.Marshal(result.Digests)
-	_ = s.Store.FinishDeployment(ctx, dep.ID, "rolled_back", string(digests), "")
-	_ = s.Store.SetStackStatus(ctx, st.ID, "healthy")
+	s.finishDeployment(ctx, dep.ID, "rolled_back", string(digests), "")
+	s.setStackStatus(ctx, st.ID, "healthy")
 	if s.Caddy != nil {
 		if err := s.Caddy.Push(ctx); err != nil {
 			s.emit(ctx, alerts.EventCaddyPushFailed, "global", map[string]any{"stack": st.Name, "error": err.Error()})

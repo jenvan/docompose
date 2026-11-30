@@ -104,17 +104,19 @@ type Certificate struct {
 }
 
 type Stack struct {
-	ID           int64     `json:"id"`
-	Name         string    `json:"name"`
-	Path         string    `json:"path"`
-	Status       string    `json:"status"`
-	Source       string    `json:"source"`
-	AutoRollback bool      `json:"auto_rollback"`
-	SortOrder    int       `json:"sort_order"`
-	ServiceCount int       `json:"service_count,omitempty"`
-	Dirty        bool      `json:"dirty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID                   int64     `json:"id"`
+	Name                 string    `json:"name"`
+	Path                 string    `json:"path"`
+	Status               string    `json:"status"`
+	Source               string    `json:"source"`
+	AutoRollback         bool      `json:"auto_rollback"`
+	DeployTimeoutSeconds int       `json:"deploy_timeout_seconds"`
+	SortOrder            int       `json:"sort_order"`
+	ServiceCount         int       `json:"service_count,omitempty"`
+	Images               []string  `json:"images,omitempty"`
+	Dirty                bool      `json:"dirty"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 }
 
 type StackRevision struct {
