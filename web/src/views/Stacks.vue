@@ -142,13 +142,15 @@ function statusClass(s: string) {
             </div>
             <p class="mt-0.5 text-[10px] text-zinc-600">{{ s.service_count ?? 0 }} services · <span class="font-mono">{{ s.path }}</span></p>
           </div>
-          <div class="text-right">
-            <p class="text-xs" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</p>
-            <p class="mt-0.5 text-[10px] text-zinc-600">{{ s.auto_rollback ? '自动回滚' : '手动回滚' }} · {{ formatDate(s.updated_at) }}</p>
-          </div>
-          <div class="flex gap-1">
-            <router-link :to="`/stacks/${s.name}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">打开</router-link>
-            <button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(s)">删除</button>
+          <div class="flex shrink-0 flex-col items-end gap-2">
+            <div class="text-right text-[10px] text-zinc-600">
+              <p class="text-xs" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</p>
+              <p class="mt-0.5">{{ s.auto_rollback ? '自动回滚' : '手动回滚' }} · {{ formatDate(s.updated_at) }}</p>
+            </div>
+            <div class="flex gap-1">
+              <router-link :to="`/stacks/${s.name}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">打开</router-link>
+              <button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(s)">删除</button>
+            </div>
           </div>
         </div>
       </div>

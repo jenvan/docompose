@@ -205,11 +205,9 @@ function statusClass(s: Site) {
               <p v-if="s.last_push_error" class="mt-1 truncate text-[10px] text-amber-300">推送失败：{{ s.last_push_error }}</p>
             </div>
             <div class="flex shrink-0 flex-col items-end gap-2">
-              <div class="text-right text-[10px] text-zinc-600">
-                <p :class="s.enabled ? 'text-emerald-300' : 'text-zinc-500'">{{ s.enabled ? '已启用' : '已停用' }}</p>
-                <p>最近推送 {{ formatDate(s.last_push_at) }}</p>
-              </div>
+              <p class="text-[10px] text-zinc-600">最近推送 {{ formatDate(s.last_push_at) }}</p>
               <div class="flex items-center gap-2">
+                <span class="text-[10px]" :class="s.enabled ? 'text-emerald-300' : 'text-zinc-500'">{{ s.enabled ? '已启用' : '已停用' }}</span>
                 <button type="button" role="switch" :aria-checked="s.enabled" :title="s.enabled ? '停用站点' : '启用站点'" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="s.enabled ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggle(s)">
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="s.enabled ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
                 </button>

@@ -30,6 +30,7 @@ const notice = ref('')
 const saving = ref(false)
 const deploying = ref(false)
 const lifecycleBusy = ref('')
+const isRunning = computed(() => !!stack.value && !['stopped', 'idle', 'failed'].includes(stack.value.status))
 const deployNote = ref('')
 const showDeployModal = ref(false)
 const rollingBack = ref<number | null>(null)
@@ -330,6 +331,11 @@ async function save() {
   }
 }
 
+async function toggleLifecycle() {
+  if (!stack.value || lifecycleBusy.value) return
+  await lifecycle(isRunning.value ? 'stop' : 'start')
+}
+
 async function lifecycle(action: 'start' | 'stop') {
   if (!stack.value) return
   if (action === 'stop' && !window.confirm('停止当前应用的所有容器？')) return
@@ -377,13 +383,15 @@ watch(name, loadStack)
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="font-mono text-2xl font-semibold text-white">{{ name }}</h1>
             <span class="chip">{{ stack?.status || 'unknown' }}</span>
+            <span class="text-[10px]" :class="isRunning ? 'text-emerald-300' : 'text-zinc-500'">{{ isRunning ? '运行中' : '已停止' }}</span>
+            <button type="button" role="switch" :aria-checked="isRunning" :title="isRunning ? '停止应用' : '启动应用'" :disabled="lifecycleBusy !== ''" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="isRunning ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggleLifecycle">
+              <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="isRunning ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
+            </button>
             <span v-if="stack?.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
           </div>
         </div>
         <div class="sticky top-0 z-20 -mx-4 flex flex-wrap gap-2 bg-ink/95 px-4 py-2 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <button class="btn-ghost" :disabled="deploying" @click="openDeploy">{{ deploying ? '部署中...' : '部署' }}</button>
-          <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'healthy'" @click="lifecycle('start')">{{ lifecycleBusy === 'start' ? '启动中...' : '启动' }}</button>
-          <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'stopped'" @click="lifecycle('stop')">{{ lifecycleBusy === 'stop' ? '停止中...' : '停止' }}</button>
           <button class="btn-danger" @click="remove">删除</button>
         </div>
       </div>

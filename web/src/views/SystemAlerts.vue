@@ -88,7 +88,6 @@ onMounted(load)
         <h2 class="text-sm font-medium text-white">Webhook 设置</h2>
         <form class="mt-4 space-y-4" @submit.prevent="save">
           <label class="block"><span class="label">URL</span><input v-model="form.url" class="input font-mono" placeholder="https://hooks.example.com/hook" /></label>
-          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用告警</label>
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="block"><span class="label">超时（毫秒）</span><input v-model.number="form.timeout_ms" type="number" min="1000" class="input" /></label>
             <label class="block"><span class="label">冷却（秒）</span><input v-model.number="form.cooldown_seconds" type="number" min="0" class="input" /></label>
@@ -103,7 +102,10 @@ onMounted(load)
             <input v-model="form.hmac_secret" type="password" class="input" autocomplete="new-password" />
             <span v-if="configured.hmac" class="mt-1 block text-[10px] text-zinc-600">已配置 HMAC；留空不会覆盖。</span>
           </label>
-          <div class="flex gap-2"><button class="btn-primary" :disabled="loading">{{ loading ? '保存中...' : '保存' }}</button><button type="button" class="btn-ghost" :disabled="testing" @click="test">{{ testing ? '发送中...' : '发送测试' }}</button></div>
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+            <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用告警</label>
+            <div class="flex gap-2"><button type="button" class="btn-ghost" :disabled="testing" @click="test">{{ testing ? '发送中...' : '发送测试' }}</button><button class="btn-primary" :disabled="loading">{{ loading ? '保存中...' : '保存' }}</button></div>
+          </div>
         </form>
       </section>
 
