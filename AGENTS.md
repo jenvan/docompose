@@ -165,6 +165,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - Stack 详情用顶部操作栏 + 页签（概览、编排、历史、日志、终端）；编排页左侧文件列表（compose.yaml/.env/config.yaml 等），右侧切换编辑；概览列出每个 service 的镜像/状态/health/副本/端口/容器；历史按 deployment 展示镜像变更/修订差异并可回滚；日志可筛 service，终端 service 用下拉。容器部署引擎状态属于全局，只在 Dashboard 展示。
 - 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
 - 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看/导出，私钥 `0600` 且 API/UI 永不回显；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
+- Stack 详情顶部只放部署/启动/停止/删除；“保存 Stack 设置”放编排页，只保存 auto_rollback 等 Stack 级配置，不保存编辑器文件；编辑器单独“保存文件”。
 - 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
 - 管理域名切换：新域名先解析检查，切换后 Caddy 重推；失败自动恢复旧域名；始终保留 `127.0.0.1:8080` 兜底。
 - TOTP：admin 可扫码绑定；登录密码后追加 6 位验证码；无恢复码；`DOCOMPOSE_ADMIN_RESET=1` 启动一次可清除 TOTP/撤销会话，若同时提供 `DOCOMPOSE_ADMIN_PASSWORD` 则更新密码。
@@ -239,6 +240,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - 容器终端仅 admin；Docker Socket 是显式信任边界，MVP 直接挂载，二期 Socket Proxy 白名单；不得把 Docker Socket 或 Caddy Admin 暴露到公网。
 - API 限流按 Token/IP，默认 60 req/min，部署类单独限制；仅信任受控代理的 `X-Forwarded-For`。
 - 只读/健康接口之外，不允许无鉴权访问；CSP、CSRF、Cookie 属性按 TAD 的会话方案执行。
+- `/api/v1` JSON 成功统一 `{data,error:null}`，失败 `{data:null,error:{code,message,details}}`；`request_id` 只在 `X-Request-ID` header，所有应用层响应（含 204/SSE/WS 握手）都带。OpenAPI 3.1 `/api/v1/openapi.json`，Swagger UI `/api/docs`。
 
 ## 8. 开发命令与测试
 

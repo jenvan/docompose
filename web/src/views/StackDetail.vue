@@ -29,6 +29,8 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 const deploying = ref(false)
+const lifecycleBusy = ref('')
+const deployNote = ref('')
 const rollingBack = ref<number | null>(null)
 const selectedService = ref('')
 const diffTitle = ref('')
@@ -250,8 +252,9 @@ async function deploy() {
   notice.value = ''
   deploying.value = true
   try {
-    await api.post(`/stacks/${stack.value.id}/deploy`)
+    await api.post(`/stacks/${stack.value.id}/deploy`, { note: deployNote.value.trim() })
     notice.value = '部署已完成'
+    deployNote.value = ''
     await loadStack()
     await refreshStacks()
   } catch (err) {
@@ -320,6 +323,22 @@ async function save() {
   }
 }
 
+async function lifecycle(action: 'start' | 'stop') {
+  if (!stack.value) return
+  if (action === 'stop' && !window.confirm('停止当前 Stack 的所有容器？')) return
+  error.value = ''
+  lifecycleBusy.value = action
+  try {
+    await api.post(`/stacks/${stack.value.id}/${action}`)
+    notice.value = action === 'start' ? 'Stack 已启动' : 'Stack 已停止'
+    await loadStack()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    lifecycleBusy.value = ''
+  }
+}
+
 async function remove() {
   if (!stack.value) return
   const files = window.confirm('同时删除磁盘上的 compose.yaml/.env 目录？选“取消”只删除元数据。')
@@ -351,13 +370,15 @@ watch(name, loadStack)
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="font-mono text-2xl font-semibold text-white">{{ name }}</h1>
             <span class="chip">{{ stack?.status || 'unknown' }}</span>
+            <span v-if="stack?.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
             <span class="chip">{{ services.length }} services · {{ runningServices }} running</span>
           </div>
           <p class="mt-1 font-mono text-xs text-zinc-600">{{ stack?.path }}</p>
         </div>
-        <div class="flex gap-2">
-          <button class="btn-ghost" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存设置' }}</button>
+        <div class="flex flex-wrap gap-2">
           <button class="btn-ghost" :disabled="deploying" @click="deploy">{{ deploying ? '部署中...' : '部署' }}</button>
+          <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'healthy'" @click="lifecycle('start')">{{ lifecycleBusy === 'start' ? '启动中...' : '启动' }}</button>
+          <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'stopped'" @click="lifecycle('stop')">{{ lifecycleBusy === 'stop' ? '停止中...' : '停止' }}</button>
           <button class="btn-danger" @click="remove">删除</button>
         </div>
       </div>
@@ -414,7 +435,8 @@ watch(name, loadStack)
           <dl class="mt-4 space-y-3 text-sm">
             <div class="flex justify-between"><dt class="text-zinc-500">状态</dt><dd class="text-zinc-200">{{ stack?.status }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-200">{{ stack?.source }}</dd></div>
-            <div class="flex justify-between"><dt class="text-zinc-500">自动回滚</dt><dd><label class="flex items-center gap-2 text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label></dd></div>
+            <div class="flex justify-between"><dt class="text-zinc-500">自动回滚</dt><dd class="text-zinc-200">{{ autoRollback ? '启用' : '关闭' }}</dd></div>
+            <div><dt class="text-zinc-500">部署备注</dt><dd class="mt-1"><input v-model="deployNote" class="input !py-1.5 text-xs" placeholder="可选，记录本次部署原因" maxlength="200" /></dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">创建时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.created_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">更新时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.updated_at) }}</dd></div>
           </dl>
@@ -441,6 +463,13 @@ watch(name, loadStack)
         <p v-if="fileLoading" class="mt-3 text-sm text-zinc-500">读取中...</p>
         <textarea v-else v-model="fileContent" class="input mt-3 min-h-[520px] font-mono text-xs leading-5" spellcheck="false" />
       </section>
+      <section class="card p-5 lg:col-span-2">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 class="text-sm font-medium text-white">Stack 设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存 Stack 级配置，不保存编辑器里的文件内容。</p></div>
+          <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存 Stack 设置' }}</button>
+        </div>
+        <label class="mt-4 flex items-center gap-2 text-sm text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 自动回滚</label>
+      </section>
     </div>
 
     <LogsPanel v-else-if="tab === 'logs'" :stack-id="stack?.id || 0" :services="serviceNames" />
@@ -466,6 +495,7 @@ watch(name, loadStack)
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   <span v-for="img in imageDigests(d)" :key="img.service" class="chip max-w-full truncate font-mono text-[10px]">{{ img.service }}: {{ img.digest }}</span>
                 </div>
+                <p v-if="d.note" class="mt-2 text-xs text-amber-300">{{ d.note }}</p>
                 <p v-if="d.error" class="mt-2 text-xs text-red-300">{{ d.error }}</p>
               </div>
             </div>

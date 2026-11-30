@@ -152,10 +152,10 @@ func (s *Store) GetRevision(ctx context.Context, id int64) (*StackRevision, erro
 	return &r, nil
 }
 
-func (s *Store) CreateDeployment(ctx context.Context, stackID int64, revisionID *int64, rollbackOf *int64, triggerType, triggeredBy, status string) (*Deployment, error) {
+func (s *Store) CreateDeployment(ctx context.Context, stackID int64, revisionID *int64, rollbackOf *int64, triggerType, triggeredBy, status, note string) (*Deployment, error) {
 	nowS := now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO deployments(stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, started_at) VALUES(?,?,?,?,?,?,?)`,
-		stackID, revisionID, rollbackOf, triggerType, triggeredBy, status, nowS)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO deployments(stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, note, started_at) VALUES(?,?,?,?,?,?,?,?)`,
+		stackID, revisionID, rollbackOf, triggerType, triggeredBy, status, note, nowS)
 	if err != nil {
 		return nil, err
 	}

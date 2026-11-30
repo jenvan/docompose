@@ -42,6 +42,7 @@ func (s *Server) handleListStacks(w http.ResponseWriter, r *http.Request) {
 			if services, err := s.Stacks.Catalog(r.Context(), st.ID); err == nil {
 				st.ServiceCount = len(services)
 			}
+			st.Dirty = s.Stacks.Dirty(r.Context(), &st)
 			filtered = append(filtered, st)
 		}
 	}
@@ -72,6 +73,7 @@ func (s *Server) handleGetStack(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		env = stack.MaskEnv(env)
 	}
+	detail.Stack.Dirty = s.Stacks.Dirty(r.Context(), &detail.Stack)
 	writeJSON(w, http.StatusOK, map[string]any{"stack": stackView{Stack: detail.Stack, Compose: detail.Compose, Env: env, EnvMasked: !reveal, EngineAvailable: s.Stacks.Engine != nil}})
 }
 
@@ -419,6 +421,7 @@ func (s *Server) handleDeployStack(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Tags map[string]string `json:"tags"`
+		Note string            `json:"note"`
 	}
 	if r.ContentLength > 0 {
 		if err := decodeJSON(w, r, &in); err != nil {
@@ -429,13 +432,13 @@ func (s *Server) handleDeployStack(w http.ResponseWriter, r *http.Request) {
 	if u.ViaToken {
 		triggerType = "api"
 	}
-	dep, err := s.Stacks.DeployWithOptions(r.Context(), id, triggerType, u.Username, stack.DeployOptions{Tags: in.Tags})
+	dep, err := s.Stacks.DeployWithOptions(r.Context(), id, triggerType, u.Username, stack.DeployOptions{Tags: in.Tags, Note: in.Note})
 	if err != nil {
 		writeStackError(w, err)
 		return
 	}
 	if idemKey != "" {
-		payload, _ := json.Marshal(in.Tags)
+		payload, _ := json.Marshal(in)
 		_ = s.Store.SaveIdempotency(r.Context(), u.TokenID, endpoint, idemKey, checksum(fmt.Sprintf("%d:%s:%s", id, triggerType, payload)), http.StatusAccepted, &dep.ID, 24*time.Hour)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"deployment": dep})

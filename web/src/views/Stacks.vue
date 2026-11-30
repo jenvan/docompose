@@ -136,7 +136,10 @@ function statusClass(s: string) {
         <div v-for="s in state.stacks" :key="s.id" class="flex flex-wrap items-center gap-4 px-4 py-4 hover:bg-zinc-900/40">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="s.status === 'healthy' ? 'bg-emerald-400' : s.status === 'degraded' || s.status === 'failed' ? 'bg-red-400' : 'bg-zinc-600'" />
           <div class="min-w-0 flex-1">
-            <router-link :to="`/stacks/${s.name}`" class="font-mono text-sm text-white hover:text-accent">{{ s.name }}</router-link>
+            <div class="flex flex-wrap items-center gap-2">
+              <router-link :to="`/stacks/${s.name}`" class="font-mono text-sm text-white hover:text-accent">{{ s.name }}</router-link>
+              <span v-if="s.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
+            </div>
             <p class="mt-0.5 text-[10px] text-zinc-600">{{ s.service_count ?? 0 }} services · <span class="font-mono">{{ s.path }}</span></p>
           </div>
           <div class="text-right">

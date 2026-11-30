@@ -112,6 +112,7 @@ type Stack struct {
 	AutoRollback bool      `json:"auto_rollback"`
 	SortOrder    int       `json:"sort_order"`
 	ServiceCount int       `json:"service_count,omitempty"`
+	Dirty        bool      `json:"dirty"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

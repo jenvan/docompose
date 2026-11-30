@@ -76,6 +76,22 @@ func (s *Service) Get(ctx context.Context, id int64) (*Detail, error) {
 	return &Detail{Stack: *st, Compose: string(compose), Env: string(env)}, nil
 }
 
+func (s *Service) Dirty(ctx context.Context, st *store.Stack) bool {
+	composeBytes, err := os.ReadFile(filepath.Join(st.Path, "compose.yaml"))
+	if err != nil {
+		return false
+	}
+	envBytes, err := os.ReadFile(filepath.Join(st.Path, ".env"))
+	if err != nil {
+		envBytes = nil
+	}
+	revs, err := s.Store.ListRevisions(ctx, st.ID, 1)
+	if err != nil || len(revs) == 0 {
+		return false
+	}
+	return checksum(string(composeBytes)) != revs[0].ComposeChecksum || checksum(string(envBytes)) != revs[0].EnvChecksum
+}
+
 func (s *Service) Create(ctx context.Context, name, compose, env string) (*Detail, error) {
 	name = strings.TrimSpace(name)
 	if !nameRe.MatchString(name) {

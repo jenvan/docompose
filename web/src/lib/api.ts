@@ -1,10 +1,23 @@
 export class ApiError extends Error {
   status: number
   code: string
-  constructor(status: number, code: string, message: string) {
+  details: Record<string, unknown>
+  requestId: string
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}, requestId = '') {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
+    this.requestId = requestId
+  }
+}
+
+type APIEnvelope<T> = {
+  data: T
+  error: null | {
+    code: string
+    message: string
+    details?: Record<string, unknown>
   }
 }
 
@@ -24,17 +37,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf) headers.set('X-CSRF-Token', csrf)
   const resp = await fetch(`/api/v1${path}`, { ...init, headers, credentials: 'same-origin' })
+  const requestId = resp.headers.get('X-Request-ID') || ''
   if (resp.status === 401) {
     window.dispatchEvent(new CustomEvent('doco:unauthorized'))
-    throw new ApiError(401, 'unauthorized', '登录已失效，请重新登录')
+    throw new ApiError(401, 'unauthorized', '登录已失效，请重新登录', {}, requestId)
   }
   const text = await resp.text()
-  const data = text ? parseJSON(text) : null
+  const payload = text ? parseJSON(text) : null
   if (!resp.ok) {
-    const err = (data as any)?.error || {}
-    throw new ApiError(resp.status, err.code || 'request_failed', err.message || `请求失败 (${resp.status})`)
+    const err = (payload as any)?.error || {}
+    throw new ApiError(resp.status, err.code || 'request_failed', err.message || `请求失败 (${resp.status})`, err.details || {}, requestId)
   }
-  return data as T
+  if (resp.status === 204 || payload === null) return undefined as T
+  return (payload as APIEnvelope<T>).data
 }
 
 function parseJSON(text: string) {
@@ -117,6 +132,7 @@ export type Stack = {
   auto_rollback: boolean
   sort_order: number
   service_count?: number
+  dirty?: boolean
   created_at: string
   updated_at: string
 }
@@ -150,6 +166,7 @@ export type Deployment = {
   started_at: string
   finished_at?: string | null
   error: string
+  note?: string
 }
 
 export type StackService = {

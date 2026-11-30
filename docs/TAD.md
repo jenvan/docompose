@@ -307,8 +307,9 @@ alerts:
 
 ### 2.10 API 约定
 
-- 前缀 `/api/v1`；OpenAPI 3.1 规范；Swagger UI `/api/docs`（需 admin 会话或 admin Token）。
-- 统一错误：`{"error":{"code":"...","message":"...","details":{},"request_id":"..."}}`。
+- 前缀 `/api/v1`；OpenAPI 3.1 规范；Swagger UI `/api/docs`（需 admin 会话或 admin Token）；OpenAPI JSON `/api/v1/openapi.json`。
+- 所有 `/api/v1` JSON 成功响应：`{"data":{...},"error":null}`；失败响应：`{"data":null,"error":{"code":"...","message":"...","details":{}}}`。
+- `request_id` 只放 `X-Request-ID` 响应头，不放 body；成功、失败、204、SSE、WebSocket 握手均带该 header。
 - 限流：默认 60 req/min/Token 或 IP；部署 10 req/min；登录单独限制。
 - 同源部署，不启用 CORS；所有响应带 `X-Request-ID`。
 - SSE：`text/event-stream`，`Cache-Control: no-cache`，`X-Accel-Buffering: no`。

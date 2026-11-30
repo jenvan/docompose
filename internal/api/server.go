@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -130,12 +131,16 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("PUT /api/v1/alerts", s.handleUpdateAlerts)
 	protected.HandleFunc("POST /api/v1/alerts/test", s.handleTestAlert)
 	protected.HandleFunc("GET /api/v1/system", s.handleSystem)
+	protected.HandleFunc("GET /api/v1/openapi.json", s.handleOpenAPI)
 	protected.HandleFunc("GET /api/v1/system/caddy/config", s.handleCaddyConfig)
 	protected.HandleFunc("POST /api/v1/system/caddy/push", s.handleCaddyPush)
 	protected.HandleFunc("POST /api/v1/system/caddy/start", s.handleCaddyStart)
 	protected.HandleFunc("POST /api/v1/system/caddy/stop", s.handleCaddyStop)
 	protected.HandleFunc("PUT /api/v1/system/panel-host", s.handlePanelHost)
 	root.Handle("/api/v1/", s.requireAuth(protected))
+	docs := s.requireAuth(s.requireAdminRole(swaggerUIHandler()))
+	root.Handle("/api/docs", docs)
+	root.Handle("/api/docs/", docs)
 	root.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
 	})
@@ -144,7 +149,7 @@ func (s *Server) Handler() http.Handler {
 	} else {
 		root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	}
-	return s.recoverer(s.securityHeaders(s.requestLog(root)))
+	return s.requestID(s.recoverer(s.securityHeaders(s.requestLog(root))))
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
@@ -241,7 +246,7 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (*auth.Use
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "time": time.Now().UTC()})
+	writeRawJSON(w, http.StatusOK, map[string]any{"status": "ok", "time": time.Now().UTC()})
 }
 
 func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +262,7 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 	} else {
 		caddyStatus = "offline"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ready", "database": "ok", "caddy": caddyStatus})
+	writeRawJSON(w, http.StatusOK, map[string]any{"status": "ready", "database": "ok", "caddy": caddyStatus})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -741,6 +746,10 @@ func (s *Server) emitCaddyPushFailed(ctx context.Context, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	writeRawJSON(w, status, map[string]any{"data": v, "error": nil})
+}
+
+func writeRawJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if v != nil {
@@ -749,7 +758,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+	writeRawJSON(w, status, map[string]any{
+		"data": nil,
+		"error": map[string]any{
+			"code": code, "message": message, "details": map[string]any{},
+		},
+	})
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
@@ -771,13 +785,51 @@ func pathID(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
+type requestIDKey struct{}
+
+func requestIDFrom(ctx context.Context) string {
+	v, _ := ctx.Value(requestIDKey{}).(string)
+	return v
+}
+
+func validRequestID(v string) bool {
+	if len(v) < 8 || len(v) > 64 {
+		return false
+	}
+	for _, c := range v {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func newRequestID() string {
+	raw := make([]byte, 12)
+	if _, err := rand.Read(raw); err != nil {
+		return "req_fallback"
+	}
+	return "req_" + hex.EncodeToString(raw)
+}
+
+func (s *Server) requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if !validRequestID(id) {
+			id = newRequestID()
+		}
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+	})
+}
+
 func (s *Server) requestLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: 200}
 		next.ServeHTTP(sw, r)
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			s.Logger.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "duration_ms", time.Since(start).Milliseconds())
+			s.Logger.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "duration_ms", time.Since(start).Milliseconds(), "request_id", requestIDFrom(r.Context()))
 		}
 	})
 }

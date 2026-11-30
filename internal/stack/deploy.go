@@ -26,6 +26,7 @@ type DeploymentResult struct {
 
 type DeployOptions struct {
 	Tags map[string]string
+	Note string
 }
 
 func (s *Service) Deploy(ctx context.Context, stackID int64, triggerType, triggeredBy string) (*store.Deployment, error) {
@@ -60,7 +61,7 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
 		return nil, err
 	}
-	dep, err := s.Store.CreateDeployment(ctx, stackID, &rev.ID, nil, triggerType, triggeredBy, "running")
+	dep, err := s.Store.CreateDeployment(ctx, stackID, &rev.ID, nil, triggerType, triggeredBy, "running", opts.Note)
 	if err != nil {
 		_ = s.Store.SetStackStatus(ctx, stackID, "failed")
 		return nil, err
@@ -163,7 +164,7 @@ func (s *Service) rollbackToDeployment(ctx context.Context, st *store.Stack, tar
 	}
 	_ = s.Store.SetStackStatus(ctx, st.ID, "rolling_back")
 	rollbackOf := target.ID
-	dep, err := s.Store.CreateDeployment(ctx, st.ID, &rev.ID, &rollbackOf, triggerType, triggeredBy, "running")
+	dep, err := s.Store.CreateDeployment(ctx, st.ID, &rev.ID, &rollbackOf, triggerType, triggeredBy, "running", "")
 	if err != nil {
 		return nil, err
 	}

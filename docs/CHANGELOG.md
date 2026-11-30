@@ -13,6 +13,10 @@
 
 ### Changed
 
+- API 统一为 B 方案：成功 `{data,error:null}`、失败 `{data:null,error:{code,message,details}}`；`X-Request-ID` 仅响应头，成功、失败、204、SSE/WS 握手均返回。
+- 新增 OpenAPI 3.1（`/api/v1/openapi.json`）和 Swagger UI（`/api/docs`）。
+- Stack 顶部操作栏改为部署/启动/停止/删除；“保存 Stack 设置”移到编排页，与“保存文件”分离。
+- Stack 列表/详情增加“有未部署修改” checksum 标记；部署支持备注并显示在历史。
 - Stack 历史“查看变更”改为内联 unified diff：显示变更前/变更后双行号、`+/-` 标记、增删统计和红绿背景；compose.yaml 与 .env 分段展示。
 
 ## 2026-11-29

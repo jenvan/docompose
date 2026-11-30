@@ -6,6 +6,32 @@ Base URL：`https://<面板域名>/api/v1`。所有响应为 JSON；错误格式
 {"error":{"code":"...","message":"..."}}
 ```
 
+## 0. 统一响应与 request_id
+
+所有 `/api/v1` JSON 响应使用：
+
+```json
+{"data": {"...": "..."}, "error": null}
+```
+
+失败：
+
+```json
+{"data": null, "error": {"code": "stack_not_found", "message": "stack not found", "details": {}}}
+```
+
+`request_id` 只在响应头返回：
+
+```http
+X-Request-ID: req_...
+```
+
+成功、失败、204、SSE、WebSocket 握手均有该 header；204 无 body，只能从 header 获取。请求日志带同一个 request_id。`/healthz`、`/readyz` 保持扁平 JSON，仅带 header。
+
+下文接口示例中的 JSON 均为 `data` 内内容；实际响应外层为 `{"data":...,"error":null}`。
+
+OpenAPI 3.1：`/api/v1/openapi.json`（admin）；Swagger UI：`/api/docs`（admin）。
+
 ## 1. 认证
 
 两种方式二选一：

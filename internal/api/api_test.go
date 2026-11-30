@@ -106,6 +106,17 @@ func (c *client) do(t *testing.T, method, path string, body any) *httptest.Respo
 
 var srvHandler http.Handler
 
+func decodeData[T any](t *testing.T, rec *httptest.ResponseRecorder, out *T) {
+	t.Helper()
+	var env struct {
+		Data T `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode envelope: %v body=%s", err, rec.Body.String())
+	}
+	*out = env.Data
+}
+
 func TestAPIHappyPathAndCSRF(t *testing.T) {
 	srv, _ := setupAPI(t)
 	srvHandler = srv.Handler()
@@ -119,9 +130,12 @@ func TestAPIHappyPathAndCSRF(t *testing.T) {
 	var login struct {
 		CSRF string `json:"csrf_token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &login)
+	decodeData(t, rec, &login)
 	if login.CSRF == "" {
 		t.Fatal("missing csrf")
+	}
+	if rec.Header().Get("X-Request-ID") == "" {
+		t.Fatal("missing request id header")
 	}
 	c.csrf = login.CSRF
 	for _, cookie := range rec.Result().Cookies() {
@@ -140,6 +154,20 @@ func TestAPIHappyPathAndCSRF(t *testing.T) {
 	}
 	if rec := c.do(t, "GET", "/api/v1/dashboard", nil); rec.Code != 200 {
 		t.Fatalf("dashboard = %d %s", rec.Code, rec.Body.String())
+	}
+	missing := c.do(t, "GET", "/api/v1/stacks/999999", nil)
+	if missing.Code != 404 || missing.Header().Get("X-Request-ID") == "" {
+		t.Fatalf("missing stack = %d headers=%v body=%s", missing.Code, missing.Header(), missing.Body.String())
+	}
+	var errEnv struct {
+		Data  any `json:"data"`
+		Error struct {
+			Code    string         `json:"code"`
+			Details map[string]any `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(missing.Body.Bytes(), &errEnv); err != nil || errEnv.Data != nil || errEnv.Error.Code != "stack_not_found" || errEnv.Error.Details == nil {
+		t.Fatalf("error envelope = %v %s", err, missing.Body.String())
 	}
 	// Missing CSRF must be rejected for unsafe methods.
 	old := c.csrf
@@ -183,7 +211,7 @@ func TestCertificateUploadAPI(t *testing.T) {
 	var lr struct {
 		CSRF string `json:"csrf_token"`
 	}
-	_ = json.Unmarshal(login.Body.Bytes(), &lr)
+	decodeData(t, login, &lr)
 	c.csrf = lr.CSRF
 	for _, cookie := range login.Result().Cookies() {
 		if cookie.Name == auth.SessionCookie {
@@ -217,8 +245,9 @@ func TestCertificateUploadAPI(t *testing.T) {
 			ID int64 `json:"id"`
 		} `json:"certificates"`
 	}
-	if err := json.Unmarshal(list.Body.Bytes(), &listBody); err != nil || len(listBody.Certificates) == 0 {
-		t.Fatalf("list parse: %v %s", err, list.Body.String())
+	decodeData(t, list, &listBody)
+	if len(listBody.Certificates) == 0 {
+		t.Fatalf("list parse: %s", list.Body.String())
 	}
 	id := listBody.Certificates[0].ID
 	rename := c.do(t, "PATCH", "/api/v1/certificates/"+strconv.FormatInt(id, 10), map[string]string{"name": "renamed-app"})
@@ -244,7 +273,7 @@ func TestViewerTokenCannotWrite(t *testing.T) {
 	var login struct {
 		CSRF string `json:"csrf_token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &login)
+	decodeData(t, rec, &login)
 	c.csrf = login.CSRF
 	for _, cookie := range rec.Result().Cookies() {
 		if cookie.Name == auth.SessionCookie {
@@ -258,7 +287,7 @@ func TestViewerTokenCannotWrite(t *testing.T) {
 	var tokenResp struct {
 		Token string `json:"token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &tokenResp)
+	decodeData(t, rec, &tokenResp)
 	c.cookie = nil
 	c.csrf = ""
 	c.token = tokenResp.Token
@@ -280,7 +309,7 @@ func TestTokenStackScope(t *testing.T) {
 	var login struct {
 		CSRF string `json:"csrf_token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &login)
+	decodeData(t, rec, &login)
 	c.csrf = login.CSRF
 	for _, cookie := range rec.Result().Cookies() {
 		if cookie.Name == auth.SessionCookie {
@@ -296,7 +325,7 @@ func TestTokenStackScope(t *testing.T) {
 	var tok struct {
 		Token string `json:"token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &tok)
+	decodeData(t, rec, &tok)
 	c.cookie = nil
 	c.csrf = ""
 	c.token = tok.Token
@@ -317,7 +346,7 @@ func TestTokenPauseResumeDelete(t *testing.T) {
 	var login struct {
 		CSRF string `json:"csrf_token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &login)
+	decodeData(t, rec, &login)
 	admin.csrf = login.CSRF
 	for _, cookie := range rec.Result().Cookies() {
 		if cookie.Name == auth.SessionCookie {
@@ -334,7 +363,7 @@ func TestTokenPauseResumeDelete(t *testing.T) {
 			ID int64 `json:"id"`
 		} `json:"api_token"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	decodeData(t, rec, &created)
 	ci := &client{base: ts.URL, token: created.Token}
 	if rec := ci.do(t, "GET", "/api/v1/stacks", nil); rec.Code != 200 {
 		t.Fatalf("token auth = %d", rec.Code)
