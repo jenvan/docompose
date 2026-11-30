@@ -12,9 +12,7 @@ const certs = ref<Certificate[]>([])
 const services = ref<StackService[]>([])
 const error = ref('')
 const saving = ref(false)
-const configError = ref('')
-const caddyConfig = ref('')
-const tab = ref<'overview' | 'options' | 'config'>('overview')
+const tab = ref<'overview' | 'options'>('overview')
 
 const defaultOptions: SiteOptions = {
   tls_mode: 'auto', http_redirect: true, hsts: false, www_redirect: false, streaming: true,
@@ -95,8 +93,6 @@ async function load() {
     } catch {
       certs.value = []
     }
-    caddyConfig.value = ''
-    configError.value = ''
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -109,16 +105,6 @@ async function onStackChange() {
   if (services.value.length) {
     form.service_name = services.value[0].name
     form.service_port = services.value[0].ports[0]?.target || 0
-  }
-}
-
-async function loadConfig() {
-  configError.value = ''
-  try {
-    const data = await api.get<{ config: unknown }>('/system/caddy/config')
-    caddyConfig.value = JSON.stringify(data.config, null, 2)
-  } catch (err) {
-    configError.value = (err as Error).message
   }
 }
 
@@ -147,6 +133,24 @@ async function save() {
   }
 }
 
+function wildcardHost() {
+  const root = (site.value?.primary_domain || '').replace(/^\*\./, '')
+  if (!root) return ''
+  const used = new Set(state.sites.flatMap((x) => x.domains.map((d) => d.domain.toLowerCase())))
+  for (let i = 0; i < 20; i++) {
+    const label = `doco-${Math.random().toString(36).slice(2, 7)}`
+    const host = `${label}.${root}`.toLowerCase()
+    if (!used.has(host)) return host
+  }
+  return `doco-${Date.now()}.${root}`.toLowerCase()
+}
+
+function openSite() {
+  if (!site.value) return
+  const host = site.value.kind === 'wildcard' ? wildcardHost() : site.value.primary_domain
+  if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
+}
+
 async function remove() {
   if (!site.value || !window.confirm(`删除站点「${site.value.name}」？Caddy 配置会同步更新。`)) return
   try {
@@ -160,12 +164,11 @@ async function remove() {
 
 onMounted(load)
 watch(id, load)
-watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
 </script>
 
 <template>
   <div>
-    <div class="mb-6">
+    <div class="sticky top-0 z-20 -mx-4 mb-6 border-b border-edge/60 bg-ink/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
       <router-link to="/sites" class="text-xs text-zinc-500 hover:text-accent">← 返回站点</router-link>
       <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -173,7 +176,7 @@ watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
           <p class="mt-1 font-mono text-xs text-zinc-500">{{ site?.primary_domain }}</p>
         </div>
         <div class="flex gap-2">
-          <a v-if="site && site.kind !== 'wildcard'" :href="`https://${site.primary_domain}`" target="_blank" rel="noreferrer" class="btn-ghost">打开站点</a>
+          <button v-if="site" class="btn-ghost" @click="openSite">打开站点</button>
           <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存' }}</button>
           <button class="btn-danger" @click="remove">删除</button>
         </div>
@@ -183,7 +186,7 @@ watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
 
     <div class="mb-5 flex gap-1 border-b border-edge">
-      <button v-for="t in [['overview','概览'],['options','选项'],['config','Config']]" :key="t[0]" class="tab" :class="{ active: tab === t[0] }" @click="tab = t[0] as any">{{ t[1] }}</button>
+      <button v-for="t in [['overview','概览'],['options','选项']]" :key="t[0]" class="tab" :class="{ active: tab === t[0] }" @click="tab = t[0] as any">{{ t[1] }}</button>
     </div>
 
     <div v-if="tab === 'overview'" class="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
@@ -196,20 +199,19 @@ watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
           </div>
           <label class="block"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app.example.com'" required /></label>
           <label v-if="form.kind === 'exact'" class="block"><span class="label">别名（每行一个）</span><textarea v-model="form.aliases" class="input min-h-[96px] font-mono text-xs" /></label>
-          <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一个 DNS label：*.test.zhuli.net 匹配 foo.test.zhuli.net，不匹配 test.zhuli.net 或 a.b.test.zhuli.net；精确站点优先级更高。</p>
+          <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一级子域名；精确站点优先。</p>
           <div class="rounded-lg border border-edge bg-ink p-3">
             <span class="label">上游</span>
             <div class="mt-2 grid gap-3 sm:grid-cols-2">
               <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>
               <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">应用</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择应用</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
               <label v-else class="block"><span class="mb-1 block text-[10px] text-zinc-500">地址</span><input v-model="form.upstream" class="input font-mono" placeholder="127.0.0.1:8080" /></label>
-              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">Service</span><select v-model="form.service_name" class="input"><option value="">选择 Service</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
+              <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">服务</span><select v-model="form.service_name" class="input"><option value="">选择服务</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
               <label v-if="form.upstream_type === 'service'" class="block"><span class="mb-1 block text-[10px] text-zinc-500">容器端口</span><select v-if="portOptions.length" v-model.number="form.service_port" class="input"><option :value="0">选择端口</option><option v-for="p in portOptions" :key="p" :value="p">{{ p }}</option></select><input v-else v-model.number="form.service_port" type="number" min="1" max="65535" class="input font-mono" placeholder="8080" /></label>
             </div>
             <p v-if="form.upstream_type === 'service'" class="mt-2 text-[10px] text-zinc-500">实际上游：<span class="font-mono text-zinc-300">{{ form.service_name || '—' }}:{{ form.service_port || '—' }}</span>（Caddy 直接通过应用网络访问容器端口，无需发布到宿主机）</p>
           </div>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="form.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用站点</label>
-          <div class="flex justify-end"><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存修改' }}</button></div>
         </form>
       </section>
 
@@ -268,14 +270,6 @@ watch(tab, (v) => { if (v === 'config' && !caddyConfig.value) loadConfig() })
       </section>
     </div>
 
-    <section v-else class="card overflow-hidden">
-      <div class="flex items-center justify-between border-b border-edge px-4 py-3">
-        <div><h2 class="text-sm font-medium text-white">Caddy 配置</h2><p class="mt-1 text-[10px] text-zinc-600">当前期望状态生成的全量 JSON，只读</p></div>
-        <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="loadConfig">刷新</button>
-      </div>
-      <p v-if="configError" class="px-4 py-3 text-sm text-red-300">{{ configError }}</p>
-      <pre v-else class="max-h-[620px] overflow-auto bg-[#07090c] p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ caddyConfig || '加载中…' }}</pre>
-    </section>
   </div>
 </template>
 

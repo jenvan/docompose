@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, formatDate, type Site, type StackService } from '../lib/api'
+import { api, formatDate, type Certificate, type Site, type StackService } from '../lib/api'
 import { refreshSites, refreshStacks, useWorkspace } from '../lib/workspace'
 
 const route = useRoute()
@@ -11,6 +11,7 @@ const error = ref('')
 const saving = ref(false)
 const form = reactive({ name: '', kind: 'exact' as 'exact' | 'wildcard', primary: '', aliases: '', upstream_type: 'service', upstream: '', stack_id: null as number | null, service_name: '', service_port: 0, enabled: true })
 const services = ref<StackService[]>([])
+const certs = ref<Certificate[]>([])
 const portOptions = computed(() => {
   const svc = services.value.find((s) => s.name === form.service_name)
   return [...new Set([...(svc?.ports || []).map((p) => p.target), ...(svc?.expose || [])])]
@@ -37,6 +38,7 @@ watch(showNew, (v) => {
 onMounted(async () => {
   try {
     await Promise.all([refreshSites(), refreshStacks()])
+    try { certs.value = (await api.get<{ certificates: Certificate[] }>('/certificates')).certificates || [] } catch { certs.value = [] }
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -57,6 +59,39 @@ async function onStackChange() {
   } catch {
     services.value = []
   }
+}
+
+function covers(domain: string, sans: string[]) {
+  const d = domain.toLowerCase()
+  return sans.some((san) => {
+    san = san.toLowerCase()
+    if (san === d) return true
+    if (san.startsWith('*.')) {
+      const suffix = san.slice(1)
+      return d.endsWith(suffix) && d.split('.').length === suffix.split('.').length
+    }
+    return false
+  })
+}
+
+function usesCert(s: Site) {
+  return certs.value.some((c) => s.domains.some((d) => covers(d.domain, c.sans)))
+}
+
+function wildcardHost(s: Site) {
+  const root = (s.primary_domain || '').replace(/^\*\./, '')
+  if (!root) return ''
+  const used = new Set(state.sites.flatMap((x) => x.domains.map((d) => d.domain.toLowerCase())))
+  for (let i = 0; i < 20; i++) {
+    const host = `doco-${Math.random().toString(36).slice(2, 7)}.${root}`.toLowerCase()
+    if (!used.has(host)) return host
+  }
+  return `doco-${Date.now()}.${root}`.toLowerCase()
+}
+
+function openSite(s: Site) {
+  const host = s.kind === 'wildcard' ? wildcardHost(s) : s.primary_domain
+  if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
 }
 
 async function create() {
@@ -97,6 +132,7 @@ async function toggle(s: Site) {
       upstream_type: s.upstream_type, upstream: s.upstream, enabled: !s.enabled,
     })
     await Promise.all([refreshSites(), refreshStacks()])
+    try { certs.value = (await api.get<{ certificates: Certificate[] }>('/certificates')).certificates || [] } catch { certs.value = [] }
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -132,11 +168,11 @@ function statusClass(s: Site) {
         <label class="block"><span class="label">类型</span><select v-model="form.kind" class="input"><option value="exact">精确域名</option><option value="wildcard">泛域名</option></select></label>
         <label class="block lg:col-span-2"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app1.example.com'" required /></label>
         <label v-if="form.kind === 'exact'" class="block lg:col-span-2"><span class="label">别名（每行一个，或用逗号分隔）</span><textarea v-model="form.aliases" class="input min-h-[90px] font-mono text-xs" placeholder="www.app1.example.com" /></label>
-        <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一个 DNS label（例如 *.test.zhuli.net 匹配 foo.test.zhuli.net）；精确站点优先；一个根域只能有一个泛域名 site。</p>
+        <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一级子域名；精确站点优先。</p>
         <label class="block"><span class="label">上游类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>
         <template v-if="form.upstream_type === 'service'">
           <label class="block"><span class="label">应用</span><select v-model="form.stack_id" class="input" @change="onStackChange"><option :value="null">选择应用</option><option v-for="st in state.stacks" :key="st.id" :value="st.id">{{ st.name }}</option></select></label>
-          <label class="block"><span class="label">Service</span><select v-model="form.service_name" class="input"><option value="">选择 Service</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
+          <label class="block"><span class="label">服务</span><select v-model="form.service_name" class="input"><option value="">选择服务</option><option v-for="svc in services" :key="svc.name" :value="svc.name">{{ svc.name }}</option></select></label>
           <label class="block"><span class="label">容器端口</span><select v-if="portOptions.length" v-model.number="form.service_port" class="input"><option :value="0">选择端口</option><option v-for="p in portOptions" :key="p" :value="p">{{ p }}</option></select><input v-else v-model.number="form.service_port" type="number" min="1" max="65535" class="input font-mono" placeholder="8080" /></label>
           <p class="text-[10px] text-zinc-500 lg:col-span-2">Caddy 直接通过应用网络访问容器端口，不需要发布到宿主机。</p>
         </template>
@@ -158,19 +194,25 @@ function statusClass(s: Site) {
           <div class="flex flex-wrap items-center gap-3">
             <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="statusClass(s)" />
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2"><router-link :to="`/sites/${s.id}`" class="text-sm text-white hover:text-accent">{{ s.name }}</router-link><span class="chip">{{ s.kind === 'wildcard' ? '泛域名' : s.upstream_type }}</span></div>
-              <p class="mt-1 font-mono text-xs text-zinc-400">{{ s.primary_domain }}<span v-if="s.aliases.length" class="text-zinc-600"> +{{ s.aliases.length }} aliases</span></p>
+              <div class="flex flex-wrap items-center gap-2">
+                <router-link :to="`/sites/${s.id}`" class="text-sm text-white hover:text-accent">{{ s.name }}</router-link>
+                <span class="chip">{{ s.kind === 'wildcard' ? '泛域名' : s.upstream_type === 'service' ? '应用服务' : '宿主服务' }}</span>
+                <span class="chip whitespace-nowrap" :class="usesCert(s) ? 'border-accent/40 text-accent' : 'border-zinc-700 text-zinc-400'">{{ usesCert(s) ? '证书池' : '自动 HTTPS' }}</span>
+              </div>
+              <p class="mt-1 truncate font-mono text-xs text-zinc-400">{{ s.primary_domain }}<span v-if="s.aliases.length" class="text-zinc-600"> +{{ s.aliases.length }} 别名</span></p>
               <p v-if="s.last_push_error" class="mt-1 truncate text-[10px] text-amber-300">推送失败：{{ s.last_push_error }}</p>
             </div>
-            <div class="text-right text-[10px] text-zinc-600"><p>{{ s.enabled ? '已启用' : '已停用' }}</p><p>最近推送 {{ formatDate(s.last_push_at) }}</p></div>
-            <div class="flex gap-1">
-              <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="toggle(s)">{{ s.enabled ? '停用' : '启用' }}</button>
-              <router-link :to="`/sites/${s.id}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
-              <a :href="`https://${s.primary_domain}`" target="_blank" rel="noreferrer" class="btn-ghost !px-2.5 !py-1.5 text-xs">打开</a>
+            <div class="flex shrink-0 flex-wrap items-center gap-3">
+              <div class="text-right text-[10px] text-zinc-600">
+                <p :class="s.enabled ? 'text-emerald-300' : 'text-zinc-500'">{{ s.enabled ? '已启用' : '已停用' }}</p>
+                <p>最近推送 {{ formatDate(s.last_push_at) }}</p>
+              </div>
+              <div class="flex gap-1">
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="toggle(s)">{{ s.enabled ? '停用' : '启用' }}</button>
+                <router-link :to="`/sites/${s.id}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openSite(s)">打开</button>
+              </div>
             </div>
-          </div>
-          <div class="mt-3 flex flex-wrap gap-1.5 pl-5">
-            <span v-for="d in s.domains" :key="d.id" class="chip" :class="d.is_primary ? 'border-accent/30 text-accent' : ''">{{ d.domain }}</span>
           </div>
         </div>
       </div>

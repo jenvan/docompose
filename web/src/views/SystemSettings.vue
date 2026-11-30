@@ -35,6 +35,10 @@ const password = reactive({ old_password: '', new_password: '' })
 const panelHost = ref('')
 const panelSaving = ref(false)
 const panelNotice = ref('')
+const caddyConfigOpen = ref(false)
+const caddyConfig = ref('')
+const caddyConfigLoading = ref(false)
+const caddyConfigError = ref('')
 const totpEnabled = ref(false)
 const totpPassword = ref('')
 const totpCode = ref('')
@@ -99,6 +103,21 @@ async function copyUpgradeCommand() {
     notice.value = '升级命令已复制'
   } catch {
     error.value = '浏览器不允许访问剪贴板，请手动复制命令'
+  }
+}
+
+async function openCaddyConfig() {
+  caddyConfigOpen.value = true
+  if (caddyConfig.value) return
+  caddyConfigLoading.value = true
+  caddyConfigError.value = ''
+  try {
+    const data = await api.get<{ config: unknown }>('/system/caddy/config')
+    caddyConfig.value = JSON.stringify(data.config, null, 2)
+  } catch (err) {
+    caddyConfigError.value = (err as Error).message
+  } finally {
+    caddyConfigLoading.value = false
   }
 }
 
@@ -233,7 +252,8 @@ onMounted(load)
           <div class="flex justify-between gap-4"><dt class="text-zinc-500">Admin socket</dt><dd class="truncate font-mono text-zinc-400">{{ info?.caddy_socket || '—' }}</dd></div>
         </dl>
         <p class="mt-3 text-xs leading-5 text-zinc-500">面板路由只读；Caddy 不可达时可用本机 8080 继续管理。</p>
-        <div class="mt-4 flex flex-wrap gap-2"><button class="btn-ghost" :disabled="pushing" @click="pushCaddy">{{ pushing ? '推送中...' : '重新推送配置' }}</button><button class="btn-ghost" :disabled="caddyBusy" @click="caddyAction('start')">启动</button><button class="btn-danger" :disabled="caddyBusy" @click="caddyAction('stop')">停止</button></div>
+        <p class="mt-1 text-[10px] leading-5 text-zinc-600">站点修改通过 Admin API 热重载，不重启 Caddy；每次推送为全局全量配置。</p>
+        <div class="mt-4 flex flex-wrap gap-2"><button class="btn-ghost" :disabled="pushing" @click="pushCaddy">{{ pushing ? '推送中...' : '重新推送配置' }}</button><button class="btn-ghost" @click="openCaddyConfig">查看全量配置</button><button class="btn-ghost" :disabled="caddyBusy" @click="caddyAction('start')">启动</button><button class="btn-danger" :disabled="caddyBusy" @click="caddyAction('stop')">停止</button></div>
         <div class="mt-4 border-t border-edge pt-4">
           <label class="block"><span class="label">管理域名</span><input v-model="panelHost" class="input font-mono" placeholder="ops.example.com" /></label>
           <div class="mt-2 flex items-center justify-between gap-2"><p class="text-[10px] leading-5 text-zinc-500">新域名需先解析到本机；切换失败时可用 127.0.0.1:8080 回退。</p><button class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="panelSaving" @click="savePanelHost">{{ panelSaving ? '保存中...' : '保存域名' }}</button></div>
@@ -310,5 +330,17 @@ onMounted(load)
         <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyUpgradeCommand">复制命令</button>
       </div>
     </section>
+
+    <div v-if="caddyConfigOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click.self="caddyConfigOpen = false">
+      <div class="card flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden">
+        <div class="flex items-center justify-between border-b border-edge px-4 py-3">
+          <div><h2 class="text-sm font-medium text-white">Caddy 全量配置</h2><p class="mt-1 text-[10px] text-zinc-500">全局期望状态生成的 JSON，只读；站点修改会重新推送此配置。</p></div>
+          <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="caddyConfigOpen = false">关闭</button>
+        </div>
+        <p v-if="caddyConfigError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ caddyConfigError }}</p>
+        <p v-else-if="caddyConfigLoading" class="p-4 text-sm text-zinc-500">读取中...</p>
+        <pre v-else class="max-h-[65vh] flex-1 overflow-auto bg-[#07090c] p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ caddyConfig || '（空）' }}</pre>
+      </div>
+    </div>
   </div>
 </template>
