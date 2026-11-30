@@ -168,7 +168,7 @@ watch(id, load)
 
 <template>
   <div>
-    <div class="sticky top-0 z-20 -mx-4 mb-6 border-b border-edge/60 bg-ink/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+    <div class="sticky top-0 z-20 -mx-4 mb-6 border-b border-edge/60 bg-ink/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
       <router-link to="/sites" class="text-xs text-zinc-500 hover:text-accent">← 返回站点</router-link>
       <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>

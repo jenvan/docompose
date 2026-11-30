@@ -108,7 +108,6 @@ async function copyUpgradeCommand() {
 
 async function openCaddyConfig() {
   caddyConfigOpen.value = true
-  if (caddyConfig.value) return
   caddyConfigLoading.value = true
   caddyConfigError.value = ''
   try {
