@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 type LogLine = { seq: number; container: string; service: string; stream: string; text: string; at: string; gap?: boolean }
 
 const props = defineProps<{ stackId: number; services?: string[] }>()
+const emit = defineEmits<{ close: [] }>()
 const lines = ref<LogLine[]>([])
 const status = ref('connecting')
 const paused = ref(false)
@@ -36,9 +37,10 @@ onUnmounted(() => source?.close())
 </script>
 
 <template>
-  <section class="card overflow-hidden">
+  <section class="card overflow-hidden max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:rounded-none max-lg:border-0 max-lg:bg-ink">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-4 py-3">
       <div class="flex items-center gap-2">
+        <button class="btn-ghost !px-2 text-base lg:hidden" @click="emit('close')">×</button>
         <h2 class="text-sm font-medium text-white">实时日志</h2>
         <span class="chip" :class="status === 'live' ? 'border-emerald-900/60 text-emerald-300' : 'border-amber-900/60 text-amber-300'">{{ status }}</span>
       </div>
@@ -50,7 +52,7 @@ onUnmounted(() => source?.close())
         <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="connect">重连</button>
       </div>
     </div>
-    <div ref="box" class="h-[480px] overflow-auto bg-[#07090c] p-3 font-mono text-[11px] leading-5">
+    <div ref="box" class="h-[480px] overflow-auto bg-[#07090c] p-3 font-mono text-[11px] leading-5 max-lg:h-[calc(100dvh-7.5rem)]">
       <p v-if="!visibleLines.length" class="text-zinc-600">等待容器日志…</p>
       <div v-for="l in visibleLines" :key="l.seq" class="whitespace-pre-wrap break-all" :class="l.stream === 'stderr' ? 'text-red-300' : 'text-zinc-300'">
         <span class="mr-2 select-none text-zinc-700">{{ l.seq }}</span><span class="mr-2 text-accent/80">{{ l.service || l.container }}</span>{{ l.text }}

@@ -5,6 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
 const props = defineProps<{ stackId: number; services?: { name: string; state: string }[] }>()
+const emit = defineEmits<{ close: [] }>()
 const service = ref(props.services?.[0]?.name || '')
 const status = ref('disconnected')
 const termEl = ref<HTMLElement | null>(null)
@@ -109,9 +110,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="card overflow-hidden">
+  <section class="card overflow-hidden max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:rounded-none max-lg:border-0 max-lg:bg-ink">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-4 py-3">
       <div class="flex items-center gap-2">
+        <button class="btn-ghost !px-2 text-base lg:hidden" @click="emit('close')">×</button>
         <h2 class="text-sm font-medium text-white">终端</h2>
         <span class="chip" :class="status === 'connected' ? 'border-emerald-900/60 text-emerald-300' : 'border-zinc-700 text-zinc-400'">{{ status }}</span>
         <span class="hidden text-[10px] text-zinc-600 sm:inline">xterm.js · 仅 admin · 15 分钟超时</span>
@@ -126,7 +128,7 @@ onUnmounted(() => {
         <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="clear">清屏</button>
       </div>
     </div>
-    <div ref="termEl" class="h-[480px] w-full bg-[#07090c] px-2 py-2" />
+    <div ref="termEl" class="h-[480px] w-full bg-[#07090c] px-2 py-2 max-lg:h-[calc(100dvh-7.5rem)]" />
     <div class="flex items-center justify-between border-t border-edge px-4 py-2 text-[10px] text-zinc-600">
       <span>输入直接发送到容器 TTY；支持 ANSI、窗口自适应。</span>
       <span>{{ status === 'connected' ? '已连接' : '未连接' }}</span>

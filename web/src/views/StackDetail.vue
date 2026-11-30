@@ -375,7 +375,7 @@ watch(name, loadStack)
           </div>
           <p class="mt-1 font-mono text-xs text-zinc-600">{{ stack?.path }}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="sticky top-0 z-20 -mx-4 flex flex-wrap gap-2 bg-ink/95 px-4 py-2 backdrop-blur sm:-mx-5 sm:px-5 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <button class="btn-ghost" :disabled="deploying" @click="deploy">{{ deploying ? '部署中...' : '部署' }}</button>
           <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'healthy'" @click="lifecycle('start')">{{ lifecycleBusy === 'start' ? '启动中...' : '启动' }}</button>
           <button class="btn-ghost" :disabled="lifecycleBusy !== '' || stack?.status === 'stopped'" @click="lifecycle('stop')">{{ lifecycleBusy === 'stop' ? '停止中...' : '停止' }}</button>
@@ -472,9 +472,9 @@ watch(name, loadStack)
       </section>
     </div>
 
-    <LogsPanel v-else-if="tab === 'logs'" :stack-id="stack?.id || 0" :services="serviceNames" />
+    <LogsPanel v-else-if="tab === 'logs'" :stack-id="stack?.id || 0" :services="serviceNames" @close="tab = 'overview'" />
 
-    <TerminalPanel v-else-if="tab === 'terminal'" :stack-id="stack?.id || 0" :services="services" />
+    <TerminalPanel v-else-if="tab === 'terminal'" :stack-id="stack?.id || 0" :services="services" @close="tab = 'overview'" />
 
     <div v-else class="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
       <section class="card overflow-hidden">
