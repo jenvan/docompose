@@ -128,9 +128,21 @@ async function save() {
     await load()
   } catch (err) {
     error.value = (err as Error).message
+    if (site.value) form.enabled = site.value.enabled
   } finally {
     saving.value = false
   }
+}
+
+async function toggleSite() {
+  if (!site.value || saving.value) return
+  form.enabled = !site.value.enabled
+  await save()
+}
+
+function openDomain(domain: string) {
+  const host = domain.startsWith('*.') ? wildcardHost() : domain
+  if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
 }
 
 function wildcardHost() {
@@ -143,12 +155,6 @@ function wildcardHost() {
     if (!used.has(host)) return host
   }
   return `doco-${Date.now()}.${root}`.toLowerCase()
-}
-
-function openSite() {
-  if (!site.value) return
-  const host = site.value.kind === 'wildcard' ? wildcardHost() : site.value.primary_domain
-  if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
 }
 
 async function remove() {
@@ -172,11 +178,16 @@ watch(id, load)
       <router-link to="/sites" class="text-xs text-zinc-500 hover:text-accent">← 返回站点</router-link>
       <div class="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="flex items-center gap-2"><h1 class="text-2xl font-semibold text-white">{{ site?.name }}</h1><span class="chip">{{ site?.enabled ? '已启用' : '已停用' }}</span></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-2xl font-semibold text-white">{{ site?.name }}</h1>
+            <span class="chip">{{ site?.enabled ? '已启用' : '已停用' }}</span>
+            <button type="button" role="switch" :aria-checked="!!site?.enabled" :title="site?.enabled ? '停用站点' : '启用站点'" :disabled="saving" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="site?.enabled ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggleSite">
+              <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="site?.enabled ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
+            </button>
+          </div>
           <p class="mt-1 font-mono text-xs text-zinc-500">{{ site?.primary_domain }}</p>
         </div>
         <div class="flex gap-2">
-          <button v-if="site" class="btn-ghost" @click="openSite">打开站点</button>
           <button class="btn-primary" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存' }}</button>
           <button class="btn-danger" @click="remove">删除</button>
         </div>
@@ -219,7 +230,7 @@ watch(id, load)
         <section class="card p-5">
           <h2 class="text-sm font-medium text-white">域名</h2>
           <div class="mt-3 flex flex-wrap gap-1.5">
-            <span v-for="d in site?.domains || []" :key="d.id" class="chip" :class="d.is_primary ? 'border-accent/40 text-accent' : ''">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 text-[9px] text-zinc-600">primary</span></span>
+            <button v-for="d in site?.domains || []" :key="d.id" type="button" class="chip font-mono hover:border-accent/60 hover:text-accent" :class="d.is_primary ? 'border-accent/40 text-accent' : ''" @click="openDomain(d.domain)">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 text-[9px] text-zinc-600">primary</span></button>
           </div>
           <p class="mt-3 text-xs text-zinc-600">所有域名必须精确、全局唯一，且不能与面板域名相同。</p>
         </section>

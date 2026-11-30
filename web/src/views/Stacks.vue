@@ -10,6 +10,7 @@ const { state } = useWorkspace()
 const error = ref('')
 const saving = ref(false)
 const scanning = ref(false)
+const lifecycleBusy = ref<number | null>(null)
 const notice = ref('')
 const form = reactive({ name: '', compose: '', env: '', auto_rollback: true })
 const showNew = computed(() => route.query.new === '1')
@@ -65,6 +66,25 @@ async function create() {
     error.value = (err as Error).message
   } finally {
     saving.value = false
+  }
+}
+
+function isRunning(s: Stack) {
+  return !['stopped', 'idle', 'failed'].includes(s.status)
+}
+
+async function toggleStack(s: Stack) {
+  if (lifecycleBusy.value !== null) return
+  if (isRunning(s) && !window.confirm(`停止应用「${s.name}」的所有容器？`)) return
+  lifecycleBusy.value = s.id
+  error.value = ''
+  try {
+    await api.post(`/stacks/${s.id}/${isRunning(s) ? 'stop' : 'start'}`)
+    await refreshStacks()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    lifecycleBusy.value = null
   }
 }
 
@@ -140,14 +160,19 @@ function statusClass(s: string) {
               <router-link :to="`/stacks/${s.name}`" class="font-mono text-sm text-white hover:text-accent">{{ s.name }}</router-link>
               <span v-if="s.dirty" class="chip border-amber-900/60 text-amber-300">有未部署修改</span>
             </div>
-            <p class="mt-0.5 text-[10px] text-zinc-600">{{ s.service_count ?? 0 }} services · <span class="font-mono">{{ s.path }}</span></p>
+            <p class="mt-1 text-[10px] text-zinc-500">{{ s.service_count ?? 0 }} 个服务 · {{ s.source === 'adopted' ? '已接管' : '已创建' }}</p>
+            <p class="mt-0.5 truncate font-mono text-[10px] text-zinc-600">{{ s.path }}</p>
           </div>
           <div class="flex shrink-0 flex-col items-end gap-2">
             <div class="text-right text-[10px] text-zinc-600">
-              <p class="text-xs" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</p>
-              <p class="mt-0.5">{{ s.auto_rollback ? '自动回滚' : '手动回滚' }} · {{ formatDate(s.updated_at) }}</p>
+              <p>{{ s.auto_rollback ? '自动回滚' : '手动回滚' }}</p>
+              <p class="mt-0.5">更新 {{ formatDate(s.updated_at) }}</p>
             </div>
-            <div class="flex gap-1">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px]" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</span>
+              <button type="button" role="switch" :aria-checked="isRunning(s)" :title="isRunning(s) ? '停止应用' : '启动应用'" :disabled="lifecycleBusy !== null" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="isRunning(s) ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggleStack(s)">
+                <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="isRunning(s) ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
+              </button>
               <router-link :to="`/stacks/${s.name}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">打开</router-link>
               <button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(s)">删除</button>
             </div>
