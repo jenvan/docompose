@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { parseDocument } from 'yaml'
 import { api, formatDate, type Deployment, type Stack, type StackService } from '../lib/api'
 import LogsPanel from '../components/LogsPanel.vue'
 import TerminalPanel from '../components/TerminalPanel.vue'
@@ -9,6 +10,18 @@ import { refreshStacks, stackByName, useWorkspace } from '../lib/workspace'
 type Detail = Stack & { compose: string; env: string; env_masked: boolean; engine_available?: boolean }
 type Revision = { id: number; reason: string; compose_checksum: string; env_checksum: string; created_at: string }
 type StackFile = { name: string; size: number }
+type FormEnv = { key: string; value: string }
+type FormService = {
+  name: string
+  originalName: string
+  image: string
+  ports: string
+  restart: string
+  depends_on: string
+  volumes: string
+  command: string
+  env: FormEnv[]
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +37,9 @@ const fileContent = ref('')
 const fileLoading = ref(false)
 const fileSaving = ref(false)
 const fileError = ref('')
+const composeMode = ref<'form' | 'source'>('source')
+const formServices = ref<FormService[]>([])
+const formError = ref('')
 const autoRollback = ref(true)
 const deployTimeout = ref(600)
 const error = ref('')
@@ -154,9 +170,96 @@ async function loadFileContent(name: string) {
   }
 }
 
+function parseFormFromCompose(content: string): FormService[] {
+  const doc = parseDocument(content)
+  if (doc.errors.length) throw new Error(doc.errors[0].message)
+  const obj = doc.toJS() as { services?: Record<string, any> } | null
+  return Object.entries(obj?.services || {}).map(([name, raw]: [string, any]) => {
+    const env = raw?.environment
+    const envRows: FormEnv[] = []
+    if (env && typeof env === 'object' && !Array.isArray(env)) {
+      for (const [key, value] of Object.entries(env)) envRows.push({ key, value: value == null ? '' : String(value) })
+    } else if (Array.isArray(env)) {
+      for (const item of env) {
+        const text = String(item)
+        const i = text.indexOf('=')
+        envRows.push(i >= 0 ? { key: text.slice(0, i), value: text.slice(i + 1) } : { key: text, value: '' })
+      }
+    }
+    const ports = Array.isArray(raw?.ports) ? raw.ports.map((p: any) => typeof p === 'string' ? p : `${p.published || ''}:${p.target || ''}`).join(', ') : ''
+    const volumes = Array.isArray(raw?.volumes) ? raw.volumes.map((v: any) => typeof v === 'string' ? v : `${v.source || ''}:${v.target || ''}`).join('\n') : ''
+    const depends = Array.isArray(raw?.depends_on) ? raw.depends_on.join(', ') : raw?.depends_on && typeof raw.depends_on === 'object' ? Object.keys(raw.depends_on).join(', ') : ''
+    const command = Array.isArray(raw?.command) ? raw.command.join(' ') : raw?.command ? String(raw.command) : ''
+    return { name, originalName: name, image: raw?.image || '', ports, restart: raw?.restart || 'unless-stopped', depends_on: depends, volumes, command, env: envRows }
+  })
+}
+
+async function switchComposeMode(mode: 'form' | 'source') {
+  formError.value = ''
+  if (mode === composeMode.value) return
+  if (mode === 'form') {
+    try {
+      formServices.value = parseFormFromCompose(fileContent.value)
+      composeMode.value = 'form'
+    } catch (err) {
+      formError.value = (err as Error).message
+    }
+    return
+  }
+  try {
+    fileContent.value = buildComposeFromForm()
+    composeMode.value = 'source'
+  } catch (err) {
+    formError.value = (err as Error).message
+  }
+}
+
+function addFormService() {
+  let i = formServices.value.length + 1
+  let name = `service${i}`
+  while (formServices.value.some((s) => s.name === name)) name = `service${++i}`
+  formServices.value.push({ name, originalName: '', image: '', ports: '', restart: 'unless-stopped', depends_on: '', volumes: '', command: '', env: [] })
+}
+
+function removeFormService(index: number) {
+  formServices.value.splice(index, 1)
+}
+
+function addEnvRow(svc: FormService) {
+  svc.env.push({ key: '', value: '' })
+}
+
+function buildComposeFromForm(): string {
+  if (!formServices.value.length) throw new Error('至少保留一个 service')
+  const doc = parseDocument(fileContent.value)
+  if (doc.errors.length) throw new Error(doc.errors[0].message)
+  const current = doc.toJS() as { services?: Record<string, any> } | null
+  const names = new Set(formServices.value.map((s) => s.name))
+  for (const name of Object.keys(current?.services || {})) {
+    if (!names.has(name)) doc.deleteIn(['services', name])
+  }
+  for (const svc of formServices.value) {
+    const name = svc.name.trim()
+    if (!name) throw new Error('service 名称不能为空')
+    doc.setIn(['services', name, 'image'], svc.image.trim())
+    const ports = svc.ports.split(',').map((v) => v.trim()).filter(Boolean)
+    if (ports.length) doc.setIn(['services', name, 'ports'], ports); else doc.deleteIn(['services', name, 'ports'])
+    const env = Object.fromEntries(svc.env.filter((e) => e.key.trim()).map((e) => [e.key.trim(), e.value]))
+    if (Object.keys(env).length) doc.setIn(['services', name, 'environment'], env); else doc.deleteIn(['services', name, 'environment'])
+    const volumes = svc.volumes.split('\n').map((v) => v.trim()).filter(Boolean)
+    if (volumes.length) doc.setIn(['services', name, 'volumes'], volumes); else doc.deleteIn(['services', name, 'volumes'])
+    if (svc.restart) doc.setIn(['services', name, 'restart'], svc.restart); else doc.deleteIn(['services', name, 'restart'])
+    const depends = svc.depends_on.split(',').map((v) => v.trim()).filter(Boolean)
+    if (depends.length) doc.setIn(['services', name, 'depends_on'], depends); else doc.deleteIn(['services', name, 'depends_on'])
+    if (svc.command.trim()) doc.setIn(['services', name, 'command'], svc.command.trim()); else doc.deleteIn(['services', name, 'command'])
+  }
+  return doc.toString()
+}
+
 async function selectFile(name: string) {
   if (name === activeFile.value) return
   activeFile.value = name
+  if (name !== 'compose.yaml') composeMode.value = 'source'
   await loadFileContent(name)
 }
 
@@ -165,7 +268,12 @@ async function saveActiveFile() {
   fileError.value = ''
   fileSaving.value = true
   try {
-    await api.put(`/stacks/${stack.value.id}/files/${encodeURIComponent(activeFile.value)}`, { content: fileContent.value })
+    let content = fileContent.value
+    if (activeFile.value === 'compose.yaml' && composeMode.value === 'form') {
+      content = buildComposeFromForm()
+      fileContent.value = content
+    }
+    await api.put(`/stacks/${stack.value.id}/files/${encodeURIComponent(activeFile.value)}`, { content })
     notice.value = `已保存 ${activeFile.value}`
     await loadFiles(stack.value.id)
     await refreshStacks()
@@ -440,8 +548,7 @@ watch(name, loadStack)
               </div>
             </div>
             <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-edge/60 pt-3">
-              <span class="text-[10px] text-zinc-500">按 tag 部署</span>
-              <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入新 tag，如 v1.2.3" autocomplete="off" />
+              <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入 tag 部署，如 v1.2.3" autocomplete="off" />
               <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署' }}</button>
               <div class="ml-auto flex gap-1">
                 <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'logs')">日志</button>
@@ -458,13 +565,13 @@ watch(name, loadStack)
             <div><h2 class="text-sm font-medium text-white">应用设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存应用级配置，不保存编辑器里的文件。</p></div>
             <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存应用设置' }}</button>
           </div>
-          <label class="mt-4 flex items-center gap-2 text-sm text-zinc-200"><input v-model="autoRollback" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 自动回滚</label>
-          <label class="mt-3 flex items-center justify-between gap-3 text-sm text-zinc-200"><span>部署超时</span><span class="flex items-center gap-2"><input v-model.number="deployTimeout" type="number" min="10" max="86400" class="input !w-24 !py-1.5 text-right font-mono text-xs" /><span class="text-[10px] text-zinc-500">秒</span></span></label>
+          <div class="mt-4 flex items-center justify-between gap-3 text-sm text-zinc-200"><span>自动回滚</span><button type="button" role="switch" :aria-checked="autoRollback" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="autoRollback ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="autoRollback = !autoRollback"><span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="autoRollback ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" /></button></div>
+          <div class="mt-3 flex items-center justify-between gap-3 text-sm text-zinc-200"><span>部署超时</span><span class="flex items-center gap-2"><input v-model.number="deployTimeout" type="number" min="10" max="86400" class="input !w-24 !py-1.5 text-right font-mono text-xs" /><span class="text-[10px] text-zinc-500">秒</span></span></div>
           <dl class="mt-4 space-y-3 border-t border-edge pt-4 text-sm">
+            <div class="flex items-start justify-between gap-3"><dt class="shrink-0 text-zinc-500">路径</dt><dd class="min-w-0 truncate text-right font-mono text-[10px] text-zinc-500" :title="stack?.path">{{ stack?.path }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-200">{{ stack?.source }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">创建时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.created_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-zinc-500">更新时间</dt><dd class="text-zinc-400">{{ formatDate(stack?.updated_at) }}</dd></div>
-            <div class="flex items-start justify-between gap-3"><dt class="shrink-0 text-zinc-500">路径</dt><dd class="min-w-0 truncate text-right font-mono text-[10px] text-zinc-500" :title="stack?.path">{{ stack?.path }}</dd></div>
           </dl>
         </section>
       </div>
@@ -482,11 +589,44 @@ watch(name, loadStack)
       </section>
       <section class="card p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 class="font-mono text-sm font-medium text-white">{{ activeFile || '文件' }}</h2><p class="mt-1 text-[10px] text-zinc-500">{{ activeFile === '.env' ? '私密文件，明文存储 0600；API/UI 只对 admin 显示原值' : activeFile === 'compose.yaml' ? '保存会生成 manual_edit 修订' : '文本文件' }}</p></div>
-          <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="fileSaving || fileLoading || !activeFile" @click="saveActiveFile">{{ fileSaving ? '保存中...' : '保存文件' }}</button>
+          <div><h2 class="font-mono text-sm font-medium text-white">{{ activeFile || '文件' }}</h2><p class="mt-1 text-[10px] text-zinc-500">{{ activeFile === '.env' ? '私密文件，明文存储 0600；API/UI 只对 admin 显示原值' : activeFile === 'compose.yaml' ? '保存会生成 manual_edit 修订；表单模式保留未知字段' : '文本文件' }}</p></div>
+          <div class="flex items-center gap-2">
+            <div v-if="activeFile === 'compose.yaml'" class="flex rounded-lg border border-edge p-0.5">
+              <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="composeMode === 'form' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchComposeMode('form')">表单</button>
+              <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="composeMode === 'source' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchComposeMode('source')">源码</button>
+            </div>
+            <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="fileSaving || fileLoading || !activeFile" @click="saveActiveFile">{{ fileSaving ? '保存中...' : '保存文件' }}</button>
+          </div>
         </div>
         <p v-if="fileError" class="mt-3 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ fileError }}</p>
+        <p v-if="formError" class="mt-3 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ formError }}</p>
         <p v-if="fileLoading" class="mt-3 text-sm text-zinc-500">读取中...</p>
+        <div v-else-if="activeFile === 'compose.yaml' && composeMode === 'form'" class="mt-3 space-y-3">
+          <div v-for="(svc, idx) in formServices" :key="idx" class="rounded-lg border border-edge bg-black/10 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <input v-model="svc.name" class="input max-w-[10rem] !py-1.5 font-mono text-xs" :disabled="!!svc.originalName" placeholder="service 名称" />
+                <span v-if="svc.originalName" class="text-[10px] text-zinc-600">已有 service</span>
+              </div>
+              <button type="button" class="btn-danger !px-2.5 !py-1.5 text-xs" @click="removeFormService(idx)">移除</button>
+            </div>
+            <div class="mt-2 grid gap-2 sm:grid-cols-2">
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">镜像</span><input v-model="svc.image" class="input !py-1.5 font-mono text-xs" placeholder="nginx:alpine" /></label>
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">重启策略</span><select v-model="svc.restart" class="input !py-1.5 text-xs"><option value="unless-stopped">unless-stopped</option><option value="always">always</option><option value="on-failure">on-failure</option><option value="no">no</option></select></label>
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">端口（逗号分隔）</span><input v-model="svc.ports" class="input !py-1.5 font-mono text-xs" placeholder="8080:80, 443:443" /></label>
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">依赖（逗号分隔）</span><input v-model="svc.depends_on" class="input !py-1.5 font-mono text-xs" placeholder="db, redis" /></label>
+            </div>
+            <div class="mt-2 grid gap-2 sm:grid-cols-2">
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">volumes（每行一个）</span><textarea v-model="svc.volumes" class="input min-h-[64px] font-mono text-xs" placeholder="./data:/data" /></label>
+              <label class="block"><span class="mb-1 block text-[10px] text-zinc-500">command</span><input v-model="svc.command" class="input !py-1.5 font-mono text-xs" placeholder="/bin/sh -c ..." /></label>
+            </div>
+            <div class="mt-2">
+              <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500">环境变量</span><button type="button" class="text-[10px] text-accent" @click="addEnvRow(svc)">+ 添加</button></div>
+              <div v-for="(env, ei) in svc.env" :key="ei" class="mt-1 flex gap-1"><input v-model="env.key" class="input !py-1.5 font-mono text-xs" placeholder="KEY" /><input v-model="env.value" class="input !py-1.5 font-mono text-xs" placeholder="value" /><button type="button" class="text-xs text-zinc-500" @click="svc.env.splice(ei, 1)">×</button></div>
+            </div>
+          </div>
+          <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" @click="addFormService">+ 添加 service</button>
+        </div>
         <textarea v-else v-model="fileContent" class="input mt-3 min-h-[520px] font-mono text-xs leading-5" spellcheck="false" />
       </section>
     </div>

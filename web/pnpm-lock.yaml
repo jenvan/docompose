@@ -23,10 +23,13 @@ importers:
       vuedraggable:
         specifier: ^4.1.0
         version: 4.1.0(vue@3.5.46(typescript@5.9.3))
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@vitejs/plugin-vue':
         specifier: ^6.0.0
-        version: 6.0.11(vite@7.3.8(jiti@1.21.7))(vue@3.5.46(typescript@5.9.3))
+        version: 6.0.11(vite@7.3.8(jiti@1.21.7)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))
       autoprefixer:
         specifier: ^10.4.20
         version: 10.7.1(postcss@8.5.34)
@@ -35,13 +38,13 @@ importers:
         version: 8.5.34
       tailwindcss:
         specifier: ^3.4.17
-        version: 3.4.19
+        version: 3.4.19(yaml@2.9.1)
       typescript:
         specifier: ^5.8.0
         version: 5.9.3
       vite:
         specifier: ^7.0.0
-        version: 7.3.8(jiti@1.21.7)
+        version: 7.3.8(jiti@1.21.7)(yaml@2.9.1)
       vue-tsc:
         specifier: ^2.2.0
         version: 2.2.12(typescript@5.9.3)
@@ -893,6 +896,11 @@ packages:
     peerDependencies:
       vue: ^3.0.1
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
 snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
@@ -1096,10 +1104,10 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@vitejs/plugin-vue@6.0.11(vite@7.3.8(jiti@1.21.7))(vue@3.5.46(typescript@5.9.3))':
+  '@vitejs/plugin-vue@6.0.11(vite@7.3.8(jiti@1.21.7)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))':
     dependencies:
       '@rolldown/pluginutils': 1.1.1
-      vite: 7.3.8(jiti@1.21.7)
+      vite: 7.3.8(jiti@1.21.7)(yaml@2.9.1)
       vue: 3.5.46(typescript@5.9.3)
 
   '@volar/language-core@2.4.15':
@@ -1421,12 +1429,13 @@ snapshots:
       camelcase-css: 2.0.1
       postcss: 8.5.34
 
-  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.34):
+  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.34)(yaml@2.9.1):
     dependencies:
       lilconfig: 3.1.5
     optionalDependencies:
       jiti: 1.21.7
       postcss: 8.5.34
+      yaml: 2.9.1
 
   postcss-nested@6.2.0(postcss@8.5.34):
     dependencies:
@@ -1514,7 +1523,7 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  tailwindcss@3.4.19:
+  tailwindcss@3.4.19(yaml@2.9.1):
     dependencies:
       '@alloc/quick-lru': 5.3.0
       arg: 5.0.2
@@ -1533,7 +1542,7 @@ snapshots:
       postcss: 8.5.34
       postcss-import: 15.1.0(postcss@8.5.34)
       postcss-js: 4.1.0(postcss@8.5.34)
-      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.34)
+      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.34)(yaml@2.9.1)
       postcss-nested: 6.2.0(postcss@8.5.34)
       postcss-selector-parser: 6.1.6
       resolve: 1.22.14
@@ -1571,7 +1580,7 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vite@7.3.8(jiti@1.21.7):
+  vite@7.3.8(jiti@1.21.7)(yaml@2.9.1):
     dependencies:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
@@ -1582,6 +1591,7 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
       jiti: 1.21.7
+      yaml: 2.9.1
 
   vscode-uri@3.2.0: {}
 
@@ -1610,3 +1620,5 @@ snapshots:
     dependencies:
       sortablejs: 1.14.0
       vue: 3.5.46(typescript@5.9.3)
+
+  yaml@2.9.1: {}

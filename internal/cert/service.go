@@ -212,6 +212,23 @@ func (s *Service) CertPEM(ctx context.Context, id int64) (*store.Certificate, []
 	return c, data, nil
 }
 
+func (s *Service) KeyPair(ctx context.Context, id int64) (*store.Certificate, []byte, []byte, error) {
+	c, err := s.Store.GetCertificate(ctx, id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	base := filepath.Join(s.CertsDir, fmt.Sprintf("%d", c.ID), fmt.Sprintf("%d", c.CurrentVersion))
+	certPEM, err := os.ReadFile(filepath.Join(base, "cert.pem"))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	keyPEM, err := os.ReadFile(filepath.Join(base, "key.pem"))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return c, certPEM, keyPEM, nil
+}
+
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	c, err := s.Store.GetCertificate(ctx, id)
 	if err != nil {

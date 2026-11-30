@@ -31,6 +31,8 @@ services:
       - "./data:/data"
       - "./caddy/admin:/caddy-admin"
       - "./caddy/certs:/certs"
+      - "./caddy/data:/caddy-data"
+      - "./caddy/config:/caddy-config"
     ports:
       - "127.0.0.1:${DOCOMPOSE_PORT:-8080}:8080"
     healthcheck:

@@ -209,6 +209,21 @@ func (s *Service) EnableTOTP(ctx context.Context, userID, keepSessionID int64, c
 	return s.Store.RevokeOtherSessions(ctx, userID, keepSessionID)
 }
 
+func (s *Service) VerifySensitiveAction(ctx context.Context, userID int64, password, code string) error {
+	u, err := s.Store.GetAdminByID(ctx, userID)
+	if err != nil || !VerifyPassword(u.PasswordHash, password) {
+		return ErrInvalidCredentials
+	}
+	if !u.TOTPEnabled {
+		return ErrTOTPRequired
+	}
+	plain, err := secret.Decrypt(s.SecretKey, u.TOTPSecretEnc)
+	if err != nil || !VerifyTOTP(plain, code) {
+		return ErrInvalidTOTP
+	}
+	return nil
+}
+
 func (s *Service) DisableTOTP(ctx context.Context, userID int64, password, code string) error {
 	u, err := s.Store.GetAdminByID(ctx, userID)
 	if err != nil || !VerifyPassword(u.PasswordHash, password) {

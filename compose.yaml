@@ -33,6 +33,8 @@ services:
       - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/data:/data"
       - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/admin:/caddy-admin"
       - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/certs:/certs"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/data:/caddy-data"
+      - "${DOCOMPOSE_ROOT:?set DOCOMPOSE_ROOT}/caddy/config:/caddy-config"
     ports:
       - "127.0.0.1:${DOCOMPOSE_PORT:-8080}:8080"
     healthcheck:

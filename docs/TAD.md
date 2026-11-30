@@ -345,7 +345,7 @@ alerts:
 **存储**：
 
 - 全局池：`certificates` 表存元数据（名称、SAN、指纹、签发者、有效期、来源、当前版本），不存私钥。
-- 文件：`${DOCOMPOSE_ROOT}/caddy/certs/<id>/<version>/cert.pem`、`key.pem`；Docompose 可写、Caddy 只读；私钥 `0600`、目录 `0700`；API/UI 永不返回私钥。
+- 文件：`${DOCOMPOSE_ROOT}/caddy/certs/<id>/<version>/cert.pem`、`key.pem`；Docompose 可写、Caddy 只读；私钥 `0600`、目录 `0700`；私钥不通过普通查看接口返回；导出需当前密码 + TOTP + ZIP 口令，生成 AES-256 ZIP。
 - 轮换写新版本目录；推送成功后再切换 DB current_version；失败保留旧版本、清理新文件；成功后清理更早版本；不提供证书回滚 UI/API。
 
 **Caddy 配置**：

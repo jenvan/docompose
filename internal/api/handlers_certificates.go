@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,8 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"docompose/internal/auth"
 	"docompose/internal/cert"
 	"docompose/internal/store"
+
+	"github.com/yeka/zip"
 )
 
 type certView struct {
@@ -121,6 +125,75 @@ func (s *Server) handleGetCertificatePEM(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, name+".pem"))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(data)
+}
+
+func (s *Server) handleExportCertificatePrivate(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid certificate id")
+		return
+	}
+	var in struct {
+		Password   string `json:"password"`
+		TOTPCode   string `json:"totp_code"`
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if len(in.Passphrase) < 8 {
+		writeError(w, http.StatusBadRequest, "weak_passphrase", "zip passphrase must be at least 8 characters")
+		return
+	}
+	if err := s.Auth.VerifySensitiveAction(r.Context(), u.ID, in.Password, strings.TrimSpace(in.TOTPCode)); err != nil {
+		if errors.Is(err, auth.ErrTOTPRequired) {
+			writeError(w, http.StatusForbidden, "totp_required", "TOTP must be enabled for private key export")
+		} else if errors.Is(err, auth.ErrInvalidTOTP) {
+			writeError(w, http.StatusForbidden, "invalid_totp", "invalid TOTP code")
+		} else {
+			writeError(w, http.StatusForbidden, "invalid_password", "password is incorrect")
+		}
+		return
+	}
+	c, certPEM, keyPEM, err := s.Certs.KeyPair(r.Context(), id)
+	if err != nil {
+		writeCertError(w, err)
+		return
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{{"cert.pem", certPEM}, {"key.pem", keyPEM}} {
+		fw, err := zw.Encrypt(file.name, in.Passphrase, zip.AES256Encryption)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "zip_failed", err.Error())
+			return
+		}
+		if _, err := fw.Write(file.data); err != nil {
+			writeError(w, http.StatusInternalServerError, "zip_failed", err.Error())
+			return
+		}
+	}
+	if err := zw.Close(); err != nil {
+		writeError(w, http.StatusInternalServerError, "zip_failed", err.Error())
+		return
+	}
+	name := strings.NewReplacer("/", "_", "\\", "_", " ", "_").Replace(c.Name)
+	if name == "" {
+		name = fmt.Sprintf("certificate-%d", id)
+	}
+	s.Logger.Warn("private certificate exported", "certificate_id", c.ID, "user", u.Username, "request_id", requestIDFrom(r.Context()))
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name+"-private.zip"))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(buf.Bytes())
 }
 
 func (s *Server) handleUploadCertificate(w http.ResponseWriter, r *http.Request) {

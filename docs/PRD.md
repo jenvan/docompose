@@ -92,6 +92,8 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 | 26 | 概览 Dashboard | 首页；KPI、需要关注（含证书临期/过期）、最近部署、快捷入口；只读；15s 刷新；不做图表 |
 | 27 | 手动证书池 | 系统 > 证书；上传/轮换/删除 cert+key；全局按 SAN 匹配；私钥 0600；UI/Webhook 到期提醒；admin Token API |
 | 28 | 自动泛域名证书 | 内建调度官方 `goacme/lego` 容器；阿里云/腾讯云必选，Cloudflare/GoDaddy 可选；DNS 凭据 AES-GCM 加密存 SQLite；首次 run、后续 renew；证书进全局池 |
+| 30 | 编排表单/源码双模式 | 常用 Compose 字段表单编辑，未知字段保留，新建应用同样支持 |
+| 31 | 加密备份导出 / CLI 还原 | TOTP + 当前密码 + 备份口令导出 `.tar.gz.age`；宿主机 CLI 还原；对象存储二期 |
 | 29 | 零配置测试启动 / TOTP / 管理域名切换 | 支持单 compose 文件体验、首次随机管理员、自动持久 secret、TOTP 登录二次验证、设置页切换管理域名；TOTP 重置通过 `.env` 一次性变量 |
 
 ### 4.2 二期
@@ -228,9 +230,9 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 
 - **全局池，不按站点绑定**：证书按 SAN 自动匹配站点主域名/别名；一张泛域名证书可覆盖多个精确域名；wildcard site 使用单 label `*.example.com`，精确 host 优先。
 - **上传**：系统 > 证书上传 PEM cert + key；解析 SAN、签发者、有效期；校验 cert/key 匹配、未过期、非加密私钥；拒绝同名/完全重复 SAN。
-- **存储**：`caddy/certs/<id>/<version>/cert.pem` + `key.pem`；支持完整链（leaf 在前）；文件 `0600`、目录 `0700`；Docompose 可写，Caddy 只读；API/UI 只返回元数据，永不回显私钥；上传前提示“会覆盖匹配域名的自动证书”。
+- **存储**：`caddy/certs/<id>/<version>/cert.pem` + `key.pem`；支持完整链（leaf 在前）；文件 `0600`、目录 `0700`；Docompose 可写，Caddy 只读；API/UI 不直接回显私钥；私钥需当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP；上传前提示“会覆盖匹配域名的自动证书”。
 - **Caddy 加载**：全量配置写入 `tls.certificates.load_files`；手动证书覆盖的域名默认不再自动签发/续期（不设置 `auto_https ignore_loaded_certs`）；删除证书后恢复自动 HTTPS，需二次确认提示。
-- **界面与提醒**：证书列表显示名称、SAN、签发者、到期时间、覆盖站点数、来源；30 天内黄色、7 天内/已过期红色；Dashboard“需要关注”展示；剩余 30/7/1 天和已过期时发送 `certificate.expiring` Webhook；轮换后重置提醒阈值。
+- **界面与提醒**：证书列表显示名称、SAN、签发者、到期时间、覆盖站点数、来源；30 天内黄色、7 天内/已过期红色；Dashboard“需要关注”展示；剩余 30/7/1 天和已过期时发送 `certificate.expiring` Webhook；轮换后重置提醒阈值。证书页只保留“查看”，查看公钥；私钥通过 TOTP + 当前密码 + ZIP 口令导出。
 - **API**：`POST/PUT/DELETE/GET /api/v1/certificates`；仅 admin 会话或 admin Token；外部系统用 admin Token；不做细粒度 scope；重复指纹幂等，轮换按 id。
 - **轮换**：新版本目录原子写入 → 更新 DB → 重推 Caddy；推送失败保留旧版本和旧配置，清理新文件；成功后保留上一版本用于回滚。
 

@@ -11,6 +11,13 @@
 - 新增 `compose.standalone.yaml` 零配置体验：发布镜像 `latest`、相对 data/stacks/caddy 目录、自动持久 secret、首次随机管理员密码仅打印一次。
 - `.env.example` 增加 `DOCOMPOSE_AUTO_SECRET`、`DOCOMPOSE_ADMIN_RESET` 和 `DOCOMPOSE_VERSION` 说明。
 
+### Added
+
+- 系统新增“备份”二级菜单：TOTP + 当前密码 + 备份口令导出 `.tar.gz.age`，包含 SQLite、stacks、Caddy 证书/配置和根配置；宿主机 `docompose restore` 还原，对象存储二期。
+- 证书查看只展示公钥；私钥通过当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP。
+- 编排页和新建应用支持表单/源码双模式，表单覆盖常用字段并保留未知 YAML 字段。
+- 登录页恢复 Docompose D 标识和产品文案；副标题改为 Docker Compose 管理面板。
+
 ### Changed
 
 - API 统一为 B 方案：成功 `{data,error:null}`、失败 `{data:null,error:{code,message,details}}`；`X-Request-ID` 仅响应头，成功、失败、204、SSE/WS 握手均返回。

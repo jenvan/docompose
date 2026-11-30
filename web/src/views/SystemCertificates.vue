@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, formatDate, relativeDays, type Certificate, type CertificateJob, type DNSCredentials } from '../lib/api'
+import { api, formatDate, getCSRF, relativeDays, type Certificate, type CertificateJob, type DNSCredentials } from '../lib/api'
 
 const certs = ref<Certificate[]>([])
 const error = ref('')
@@ -30,6 +30,11 @@ const viewTarget = ref<Certificate | null>(null)
 const certPEM = ref('')
 const certViewLoading = ref(false)
 const certViewError = ref('')
+const totpEnabled = ref(false)
+const privateForm = reactive({ password: '', totp_code: '', passphrase: '' })
+const privateBusy = ref(false)
+const privateError = ref('')
+const privateNotice = ref('')
 const visibleCerts = computed(() => certs.value.filter((c) => c.source !== 'caddy'))
 
 async function load() {
@@ -161,6 +166,11 @@ function sourceLabel(source: string) {
 }
 async function viewCertificate(c: Certificate) {
   certViewError.value = ''
+  privateError.value = ''
+  privateNotice.value = ''
+  privateForm.password = ''
+  privateForm.totp_code = ''
+  privateForm.passphrase = ''
   certPEM.value = ''
   certViewLoading.value = true
   viewTarget.value = c
@@ -168,19 +178,56 @@ async function viewCertificate(c: Certificate) {
     const resp = await fetch(`/api/v1/certificates/${c.id}/pem`, { credentials: 'same-origin' })
     if (!resp.ok) throw new Error(`读取失败 (${resp.status})`)
     certPEM.value = await resp.text()
+    const status = await api.get<{ enabled: boolean }>('/auth/totp')
+    totpEnabled.value = status.enabled
   } catch (err) {
     certViewError.value = (err as Error).message
   } finally {
     certViewLoading.value = false
   }
 }
-function exportCertificate(c: Certificate) {
-  const a = document.createElement('a')
-  a.href = `/api/v1/certificates/${c.id}/pem?download=1`
-  a.download = `${c.name}.pem`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
+
+async function exportPrivate(c: Certificate) {
+  privateError.value = ''
+  privateNotice.value = ''
+  if (!totpEnabled.value) {
+    privateError.value = '请先启用 TOTP 再导出私钥'
+    return
+  }
+  if (privateForm.passphrase.length < 8) {
+    privateError.value = 'ZIP 加密口令至少 8 位'
+    return
+  }
+  privateBusy.value = true
+  try {
+    const resp = await fetch(`/api/v1/certificates/${c.id}/export`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCSRF() },
+      body: JSON.stringify(privateForm),
+    })
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}))
+      throw new Error(body?.error?.message || `导出失败 (${resp.status})`)
+    }
+    const blob = await resp.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${c.name}-private.zip`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    privateForm.password = ''
+    privateForm.totp_code = ''
+    privateForm.passphrase = ''
+    privateNotice.value = '私钥 ZIP 已下载；请妥善保存口令'
+  } catch (err) {
+    privateError.value = (err as Error).message
+  } finally {
+    privateBusy.value = false
+  }
 }
 function openRotate(c: Certificate) {
   rotateTarget.value = c
@@ -239,7 +286,7 @@ onMounted(load)
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Certificates</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">证书</h1>
-        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理证书与自动续期；Caddy 自动申请的证书不在此列表，私钥不可查看或导出。</p>
+        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理证书与自动续期；Caddy 自动申请的证书不在此列表。私钥需 TOTP 验证后导出加密 ZIP。</p>
       </div>
     </div>
 
@@ -331,12 +378,24 @@ onMounted(load)
 
     <section v-if="viewTarget" class="card mb-6 overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
-        <div><h2 class="text-sm font-medium text-white">查看证书 · {{ viewTarget.name }}</h2><p class="mt-1 text-xs text-zinc-500">仅展示 PEM 公钥证书链；私钥不会通过 API/UI 返回。</p></div>
-        <div class="flex gap-2"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="exportCertificate(viewTarget)">导出 .pem</button><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="viewTarget = null; certPEM = ''">关闭</button></div>
+        <div><h2 class="text-sm font-medium text-white">查看证书 · {{ viewTarget.name }}</h2><p class="mt-1 text-xs text-zinc-500">展示公钥证书链；私钥仅在下方通过加密 ZIP 导出。</p></div>
+        <div class="flex gap-2"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="viewTarget = null; certPEM = ''">关闭</button></div>
       </div>
       <p v-if="certViewError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ certViewError }}</p>
       <p v-else-if="certViewLoading" class="m-4 text-sm text-zinc-500">读取中...</p>
-      <pre v-else class="max-h-[28rem] overflow-auto bg-black/30 p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ certPEM }}</pre>
+      <pre v-else class="max-h-[24rem] overflow-auto bg-black/30 p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ certPEM }}</pre>
+      <div class="border-t border-edge p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-medium text-white">导出私钥 ZIP</h3><span class="chip" :class="totpEnabled ? 'border-emerald-900/60 text-emerald-300' : 'border-amber-900/60 text-amber-300'">{{ totpEnabled ? 'AES-256 ZIP' : '需要 TOTP' }}</span></div>
+        <p class="mt-1 text-[10px] text-zinc-500">包含 cert.pem 和 key.pem，使用 AES-256 加密；需要当前密码和 TOTP。口令不会保存。</p>
+        <div class="mt-3 grid gap-2 sm:grid-cols-3">
+          <input v-model="privateForm.password" type="password" class="input !py-1.5 text-xs" placeholder="当前密码" autocomplete="current-password" />
+          <input v-model="privateForm.totp_code" inputmode="numeric" maxlength="6" class="input !py-1.5 font-mono text-xs" placeholder="TOTP 验证码" />
+          <input v-model="privateForm.passphrase" type="password" class="input !py-1.5 text-xs" placeholder="ZIP 加密口令（至少 8 位）" autocomplete="new-password" />
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-2"><p class="text-[10px] text-zinc-500">私钥不会在页面显示。</p><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="privateBusy || !totpEnabled" @click="exportPrivate(viewTarget)">{{ privateBusy ? '生成中...' : '导出加密 ZIP' }}</button></div>
+        <p v-if="privateError" class="mt-2 text-xs text-red-300">{{ privateError }}</p>
+        <p v-if="privateNotice" class="mt-2 text-xs text-emerald-300">{{ privateNotice }}</p>
+      </div>
     </section>
 
     <section class="card overflow-hidden">
@@ -357,10 +416,10 @@ onMounted(load)
               <p class="mt-1 truncate font-mono text-[10px] text-zinc-600">{{ c.fingerprint.slice(0, 24) }}…</p>
             </div>
             <div class="text-right text-[10px] text-zinc-500"><p>{{ relativeDays(c.not_after) }} · {{ formatDate(c.not_after) }}</p><p>覆盖 {{ c.covered_sites }} 个站点 · v{{ c.current_version }}</p></div>
-            <div class="flex flex-wrap justify-end gap-1"><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="viewCertificate(c)">查看</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="exportCertificate(c)">导出</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openRename(c)">重命名</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openRotate(c)">轮换</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(c)">删除</button></div>
+            <div class="flex flex-wrap justify-end gap-1"><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="viewCertificate(c)">查看</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openRename(c)">重命名</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openRotate(c)">轮换</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(c)">删除</button></div>
           </div>
           <div class="mt-3 flex flex-wrap items-center gap-1.5"><span class="text-[10px] text-zinc-500">覆盖域名 {{ c.sans.length }} 个</span><span v-for="s in c.sans" :key="s" class="chip">{{ s }}</span></div>
-          <p class="mt-2 text-[10px] text-zinc-600">签发者 {{ c.issuer }} · 仅公钥证书可查看/导出，私钥不可导出</p>
+          <p class="mt-2 text-[10px] text-zinc-600">签发者 {{ c.issuer }} · 查看公钥；私钥需 TOTP 验证后导出加密 ZIP</p>
         </div>
       </div>
     </section>

@@ -318,6 +318,26 @@ curl -fsS "$BASE/stacks/1/deployments/9/diff" -H "Authorization: Bearer $TOKEN"
 
 普通部署比较“上一个成功部署的 revision”与“本次部署的 revision”；回滚比较“回滚前 `pre_*` 快照”与“回滚目标 revision”。这样回滚记录会显示回滚前后差异，而不是拿回滚后的文件和当前文件比较。
 
+### 3.9 备份与证书私钥
+
+```bash
+curl -fsS -X POST "$BASE/system/backup/export" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"current","totp_code":"123456","passphrase":"at-least-12-chars"}' \
+  -o docompose-backup.tar.gz.age
+
+curl -fsS -X POST "$BASE/certificates/1/export" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"current","totp_code":"123456","passphrase":"zip-pass"}' \
+  -o certificate-1-private.zip
+```
+
+备份必须启用 TOTP；归档使用口令加密。证书私钥仅生成 AES-256 ZIP，不通过普通查看接口返回。还原命令：
+
+```bash
+docompose restore --archive /path/backup.tar.gz.age --root /opt/docompose
+```
+
 ### 3.9 停止/启动
 
 ```bash

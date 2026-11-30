@@ -37,6 +37,8 @@ type Config struct {
 		PanelHost     string `yaml:"panel_host"`
 		PanelUpstream string `yaml:"panel_upstream"`
 		CertsDir      string `yaml:"certs_dir"`
+		DataDir       string `yaml:"data_dir"`
+		ConfigDir     string `yaml:"config_dir"`
 		ContainerName string `yaml:"container_name"`
 	} `yaml:"caddy"`
 	Docker struct {
@@ -269,6 +271,8 @@ func applyEnv(c *Config) {
 	set("DOCOMPOSE_PANEL_HOST", &c.Caddy.PanelHost)
 	set("DOCOMPOSE_PANEL_UPSTREAM", &c.Caddy.PanelUpstream)
 	set("DOCOMPOSE_CERTS_DIR", &c.Caddy.CertsDir)
+	set("DOCOMPOSE_CADDY_DATA_DIR", &c.Caddy.DataDir)
+	set("DOCOMPOSE_CADDY_CONFIG_DIR", &c.Caddy.ConfigDir)
 	set("DOCOMPOSE_CADDY_CONTAINER", &c.Caddy.ContainerName)
 	set("DOCKER_HOST", &c.Docker.Host)
 	set("DOCOMPOSE_LEGO_IMAGE", &c.Lego.Image)

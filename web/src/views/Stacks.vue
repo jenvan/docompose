@@ -13,6 +13,8 @@ const scanning = ref(false)
 const lifecycleBusy = ref<number | null>(null)
 const notice = ref('')
 const form = reactive({ name: '', compose: '', env: '', auto_rollback: true })
+const createMode = ref<'form' | 'source'>('form')
+const composeForm = reactive({ service: 'web', image: 'nginx:alpine', ports: '8080:80', restart: 'unless-stopped' })
 const showNew = computed(() => route.query.new === '1')
 
 const defaultCompose = (name: string) => `services:\n  ${name || 'app'}:\n    image: nginx:alpine\n    restart: unless-stopped\n    ports:\n      - "8080"\n`
@@ -23,6 +25,11 @@ watch(showNew, (v) => {
     form.compose = defaultCompose('app')
     form.env = ''
     form.auto_rollback = true
+    createMode.value = 'form'
+    composeForm.service = 'web'
+    composeForm.image = 'nginx:alpine'
+    composeForm.ports = '8080:80'
+    composeForm.restart = 'unless-stopped'
     error.value = ''
   }
 }, { immediate: true })
@@ -50,13 +57,27 @@ async function scan() {
   }
 }
 
+function composeFromForm() {
+  const service = composeForm.service.trim() || 'web'
+  const lines = ['services:', `  ${service}:`, `    image: ${composeForm.image.trim() || 'nginx:alpine'}`]
+  if (composeForm.restart) lines.push(`    restart: ${composeForm.restart}`)
+  const ports = composeForm.ports.split(',').map((v) => v.trim()).filter(Boolean)
+  if (ports.length) {
+    lines.push('    ports:')
+    for (const port of ports) lines.push(`      - "${port}"`)
+  }
+  return lines.join('\n') + '\n'
+}
+
 async function create() {
   error.value = ''
   saving.value = true
   try {
+    const compose = createMode.value === 'form' ? composeFromForm() : form.compose
+    if (!compose.trim()) throw new Error('compose.yaml 不能为空')
     const data = await api.post<{ stack: any }>('/stacks', {
       name: form.name.trim(),
-      compose: form.compose,
+      compose,
       env: form.env,
       auto_rollback: form.auto_rollback,
     })
@@ -133,7 +154,14 @@ function statusClass(s: string) {
       </div>
       <form class="space-y-4" @submit.prevent="create">
         <label class="block"><span class="label">名称</span><input v-model="form.name" class="input" placeholder="my-stack" required pattern="[a-z0-9][a-z0-9_-]*" /></label>
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div v-if="createMode === 'form'" class="grid gap-4 sm:grid-cols-2">
+          <label class="block"><span class="label">service 名称</span><input v-model="composeForm.service" class="input font-mono" placeholder="web" /></label>
+          <label class="block"><span class="label">镜像</span><input v-model="composeForm.image" class="input font-mono" placeholder="nginx:alpine" /></label>
+          <label class="block"><span class="label">端口（逗号分隔，可空）</span><input v-model="composeForm.ports" class="input font-mono" placeholder="8080:80" /></label>
+          <label class="block"><span class="label">重启策略</span><select v-model="composeForm.restart" class="input"><option value="unless-stopped">unless-stopped</option><option value="always">always</option><option value="on-failure">on-failure</option><option value="no">no</option></select></label>
+          <p class="text-[10px] text-zinc-500 sm:col-span-2">创建后可在编排页继续用表单或源码编辑；表单模式只覆盖常用字段。</p>
+        </div>
+        <div v-if="createMode === 'source'" class="grid gap-4 lg:grid-cols-2">
           <label class="block"><span class="label">compose.yaml</span><textarea v-model="form.compose" class="input min-h-[320px] font-mono text-xs" spellcheck="false" /></label>
           <label class="block"><span class="label">.env（明文 0600，API 默认脱敏）</span><textarea v-model="form.env" class="input min-h-[320px] font-mono text-xs" spellcheck="false" placeholder="KEY=value" /></label>
         </div>

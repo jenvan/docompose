@@ -39,7 +39,7 @@ async function submit() {
         <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-lg font-black text-zinc-950">D</div>
         <div>
           <h1 class="text-xl font-semibold tracking-tight text-white">Docompose</h1>
-          <p class="text-xs text-zinc-500">单机 Compose 管理面板</p>
+          <p class="text-xs text-zinc-500">Docker Compose 管理面板</p>
         </div>
       </div>
       <form class="card p-6" @submit.prevent="submit">

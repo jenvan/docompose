@@ -13,6 +13,8 @@ caddy:
   panel_host: ""
   panel_upstream: "docompose:8080"
   certs_dir: "/certs"
+  data_dir: "/caddy-data"
+  config_dir: "/caddy-config"
   container_name: "docompose-caddy"
 
 docker:

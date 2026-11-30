@@ -161,10 +161,10 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - 布局：64px 图标栏 + 280px 上下文面板 + 内容区。上下文面板：概览不显示；Stacks 显示 Stack 列表；站点显示站点列表（第一行名称、第二行主域名小字 + 别名数、右侧状态点）；系统显示二级菜单。
 - 概览 Dashboard：全局状态条（Stack/站点/部署队列/Caddy/容器引擎）+ 需要关注（含证书临期/过期）+ 最近部署 + 快捷操作；只读、15s 刷新、不做图表。
 - **Stacks/站点列表支持拖拽排序**：顺序落库（`sort_order`），跨会话保持；仅搜索为空时启用；提供 `Alt+↑/↓` 键盘排序；排序冲突 `409` 后刷新列表。
-- 系统二级菜单：API Token、告警、系统设置、证书；预留审计日志、备份与恢复、用户与权限。命名用“系统”，避免把 Token/告警强行归为“设置”。
+- 系统二级菜单：API Token、告警、证书、备份、系统设置；预留审计日志、用户与权限。命名用“系统”，避免把 Token/告警强行归为“设置”。
 - Stack 详情用顶部操作栏 + 页签（概览、编排、历史、日志、终端）；编排页左侧文件列表（compose.yaml/.env/config.yaml 等），右侧切换编辑；概览列出每个 service 的镜像/状态/health/副本/端口/容器；历史按 deployment 展示镜像变更/修订差异并可回滚；日志可筛 service，终端 service 用下拉。容器部署引擎状态属于全局，只在 Dashboard 展示。
 - 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
-- 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看/导出，私钥 `0600` 且 API/UI 永不回显；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
+- 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看；私钥 `0600`，只能通过当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
 - 应用详情顶部只放部署/删除，运行状态用 switch 放在标题状态后；概览右栏“应用设置”保存 auto_rollback、部署超时（默认 600 秒）等应用级配置；编排页编辑器单独“保存文件”；部署备注在部署弹窗填写。部署/回滚必须用超时 context，结束后用脱离取消的短 context 写状态，避免客户端断连留下 running/deploying。
 - 一级菜单中文统一为“概览 / 应用 / 站点 / 系统”；英文小标题仅作上下文装饰：OVERVIEW / STACKS / SITES / SYSTEM。API 与技术文档仍用 Stack。
 - 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
@@ -242,6 +242,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - 容器终端仅 admin；Docker Socket 是显式信任边界，MVP 直接挂载，二期 Socket Proxy 白名单；不得把 Docker Socket 或 Caddy Admin 暴露到公网。
 - API 限流按 Token/IP，默认 60 req/min，部署类单独限制；仅信任受控代理的 `X-Forwarded-For`。
 - 只读/健康接口之外，不允许无鉴权访问；CSP、CSRF、Cookie 属性按 TAD 的会话方案执行。
+- 系统备份导出必须要求当前密码 + TOTP；归档包含 SQLite、stacks、Caddy 证书/配置、根 `.env`，必须用口令加密为 `.tar.gz.age`；还原只通过宿主机 `docompose restore`，面板只显示命令。
 - `/api/v1` JSON 成功统一 `{data,error:null}`，失败 `{data:null,error:{code,message,details}}`；`request_id` 只在 `X-Request-ID` header，所有应用层响应（含 204/SSE/WS 握手）都带。OpenAPI 3.1 `/api/v1/openapi.json`，Swagger UI `/api/docs`。
 
 ## 8. 开发命令与测试
@@ -278,7 +279,7 @@ docker compose up -d --build
 - 禁止为前端单独起静态服务器，或让生产依赖 Vite/Node。
 - 禁止 SPA fallback 吞掉 `/api`、`/ws`、`/webhooks`、`/healthz`、`/readyz`。
 - 禁止在 `config.yaml`、SQLite、日志、前端存放 `APP_SECRET_KEY` 或明文敏感凭证。
-- 禁止通过 API/UI/日志回显或下载手动证书私钥；私钥文件必须 `0600`、目录 `0700`。
+- 证书页面只显示公钥；私钥不直接回显。私钥导出必须要求当前密码 + TOTP，并生成 AES-256 加密 ZIP（含 cert.pem/key.pem），口令不落库；私钥文件仍必须 `0600`、目录 `0700`。
 - 禁止把 `.env`、`config.yaml`、`data/`、`stacks/`、`dist/`、证书提交到仓库。
 - 禁止在开发期写旧键/旧路径/旧接口/双写兼容。
 - 禁止 `./stacks:/stacks` 这类容器内外路径不一致的挂载。
