@@ -89,8 +89,8 @@ function wildcardHost(s: Site) {
   return `doco-${Date.now()}.${root}`.toLowerCase()
 }
 
-function openSite(s: Site) {
-  const host = s.kind === 'wildcard' ? wildcardHost(s) : s.primary_domain
+function openDomain(s: Site, domain: string) {
+  const host = s.kind === 'wildcard' && domain.startsWith('*.') ? wildcardHost(s) : domain
   if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
 }
 
@@ -196,11 +196,12 @@ function statusClass(s: Site) {
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <router-link :to="`/sites/${s.id}`" class="text-sm text-white hover:text-accent">{{ s.name }}</router-link>
-                <span class="chip">{{ s.kind === 'wildcard' ? '泛域名' : s.upstream_type === 'service' ? '应用服务' : '宿主服务' }}</span>
+                <span class="chip">{{ s.kind === 'wildcard' ? '泛域名' : '精确域名' }}</span>
+                <span class="chip">{{ s.upstream_type === 'service' ? '应用服务' : '宿主服务' }}</span>
                 <span class="chip whitespace-nowrap" :class="usesCert(s) ? 'border-accent/40 text-accent' : 'border-zinc-700 text-zinc-400'">{{ usesCert(s) ? '证书池' : '自动 HTTPS' }}</span>
               </div>
-              <div class="mt-2 flex flex-wrap gap-1.5">
-                <span v-for="d in s.domains" :key="d.id" class="chip font-mono" :class="d.is_primary ? 'border-accent/50 text-accent' : 'border-zinc-700 text-zinc-400'">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 text-[9px] text-zinc-600">primary</span></span>
+              <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <button v-for="d in s.domains" :key="d.id" type="button" class="font-mono text-xs transition-colors hover:text-accent" :class="d.is_primary ? 'text-accent' : 'text-zinc-400'" :title="s.kind === 'wildcard' ? '打开一个未占用的一级域名' : `打开 ${d.domain}`" @click="openDomain(s, d.domain)">{{ d.domain }}<span v-if="d.is_primary" class="ml-1 font-sans text-[9px] text-zinc-600">primary</span></button>
               </div>
               <p v-if="s.last_push_error" class="mt-1 truncate text-[10px] text-amber-300">推送失败：{{ s.last_push_error }}</p>
             </div>
@@ -212,7 +213,6 @@ function statusClass(s: Site) {
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="s.enabled ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
                 </button>
                 <router-link :to="`/sites/${s.id}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openSite(s)">打开</button>
               </div>
             </div>
           </div>
