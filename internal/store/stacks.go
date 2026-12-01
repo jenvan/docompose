@@ -169,7 +169,7 @@ func (s *Store) CreateDeployment(ctx context.Context, stackID int64, revisionID 
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id int64) (*Deployment, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, image_digests, error, note, started_at, finished_at FROM deployments WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, stage, cancel_requested, image_digests, error, note, started_at, finished_at FROM deployments WHERE id = ?`, id)
 	return scanDeployment(row)
 }
 
@@ -178,11 +178,21 @@ func (s *Store) FinishDeployment(ctx context.Context, id int64, status, imageDig
 	return err
 }
 
+func (s *Store) SetDeploymentStage(ctx context.Context, id int64, stage string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployments SET stage = ? WHERE id = ?`, stage, id)
+	return err
+}
+
+func (s *Store) RequestDeploymentCancel(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deployments SET cancel_requested = 1 WHERE id = ? AND status = 'running'`, id)
+	return err
+}
+
 func (s *Store) ListDeployments(ctx context.Context, stackID int64, limit int) ([]Deployment, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	q := `SELECT id, stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, image_digests, error, note, started_at, finished_at FROM deployments`
+	q := `SELECT id, stack_id, revision_id, rollback_of, trigger_type, triggered_by, status, stage, cancel_requested, image_digests, error, note, started_at, finished_at FROM deployments`
 	args := []any{}
 	if stackID > 0 {
 		q += ` WHERE stack_id = ?`
@@ -215,7 +225,8 @@ func scanDeployment(sc deploymentScanner) (*Deployment, error) {
 	var rev, rollback sql.NullInt64
 	var started string
 	var finished sql.NullString
-	if err := sc.Scan(&d.ID, &d.StackID, &rev, &rollback, &d.TriggerType, &d.TriggeredBy, &d.Status, &d.ImageDigests, &d.Error, &d.Note, &started, &finished); err != nil {
+	var cancelReq int
+	if err := sc.Scan(&d.ID, &d.StackID, &rev, &rollback, &d.TriggerType, &d.TriggeredBy, &d.Status, &d.Stage, &cancelReq, &d.ImageDigests, &d.Error, &d.Note, &started, &finished); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -229,6 +240,7 @@ func scanDeployment(sc deploymentScanner) (*Deployment, error) {
 		v := rollback.Int64
 		d.RollbackOf = &v
 	}
+	d.CancelRequested = cancelReq != 0
 	d.StartedAt = mustTime(started)
 	d.FinishedAt = parseTime(finished)
 	return d, nil

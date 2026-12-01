@@ -36,6 +36,8 @@ type Service struct {
 	Logger        *slog.Logger
 	lockMu        sync.Mutex
 	locks         map[int64]*sync.Mutex
+	cancelMu      sync.Mutex
+	cancels       map[int64]context.CancelFunc
 }
 
 type Detail struct {

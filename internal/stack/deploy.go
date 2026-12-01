@@ -45,6 +45,42 @@ func (s *Service) finishDeployment(ctx context.Context, id int64, status, digest
 	_ = s.Store.FinishDeployment(fctx, id, status, digests, errText)
 }
 
+func (s *Service) registerCancel(id int64, cancel context.CancelFunc) {
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
+	if s.cancels == nil {
+		s.cancels = map[int64]context.CancelFunc{}
+	}
+	s.cancels[id] = cancel
+}
+
+func (s *Service) unregisterCancel(id int64) {
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
+	delete(s.cancels, id)
+}
+
+func (s *Service) CancelDeployment(ctx context.Context, id, deploymentID int64) error {
+	dep, err := s.Store.GetDeployment(ctx, deploymentID)
+	if err != nil {
+		return err
+	}
+	if dep.StackID != id {
+		return store.ErrNotFound
+	}
+	if err := s.Store.RequestDeploymentCancel(ctx, deploymentID); err != nil {
+		return err
+	}
+	s.cancelMu.Lock()
+	cancel := s.cancels[deploymentID]
+	s.cancelMu.Unlock()
+	if cancel == nil {
+		return fmt.Errorf("%w: deployment is not running", ErrValidation)
+	}
+	cancel()
+	return nil
+}
+
 func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerType, triggeredBy string, opts DeployOptions) (*store.Deployment, error) {
 	if s.Engine == nil {
 		return nil, ErrNoEngine
@@ -78,6 +114,11 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 		s.setStackStatus(ctx, stackID, "failed")
 		return nil, err
 	}
+	_ = s.Store.SetDeploymentStage(ctx, dep.ID, "准备部署")
+	deployCtx, cancelDeploy := context.WithCancel(ctx)
+	defer cancelDeploy()
+	s.registerCancel(dep.ID, cancelDeploy)
+	defer s.unregisterCancel(dep.ID)
 	override, err := s.writeTagOverride(st, opts.Tags)
 	if err != nil {
 		s.finishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
@@ -87,12 +128,12 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 	if override != "" {
 		defer func() { _ = os.Remove(override) }()
 	}
-	upCtx := ctx
+	_ = s.Store.SetDeploymentStage(ctx, dep.ID, "拉取镜像并启动")
 	timeout := time.Duration(st.DeployTimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
 	}
-	upCtx, cancel := context.WithTimeout(ctx, timeout)
+	upCtx, cancel := context.WithTimeout(deployCtx, timeout)
 	defer cancel()
 	result, err := s.Engine.Up(upCtx, compose.Spec{
 		Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env", OverrideFile: override,
@@ -101,18 +142,28 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 		err = fmt.Errorf("deploy timed out after %s: %w", timeout, err)
 	}
 	if err != nil {
+		current, _ := s.Store.GetDeployment(ctx, dep.ID)
+		cancelled := errors.Is(err, context.Canceled)
+		if current != nil && current.CancelRequested {
+			cancelled = true
+		}
+		if cancelled {
+			err = errors.New("deployment cancelled by user")
+		}
 		s.finishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
 		s.setStackStatus(ctx, stackID, "failed")
 		s.emit(ctx, alerts.EventDeployFailed, fmt.Sprintf("%d:%d", st.ID, dep.ID), map[string]any{"stack": st.Name, "deployment_id": dep.ID, "error": err.Error()})
-		if triggerType != "manual" && st.AutoRollback {
+		if triggerType != "manual" && st.AutoRollback && !cancelled {
 			if target, err := s.previousSuccessfulDeployment(ctx, st.ID, dep.ID); err == nil {
 				_, _ = s.rollbackToDeployment(ctx, st, target, "auto_rollback", "system")
 			}
 		}
 		return nil, err
 	}
+	_ = s.Store.SetDeploymentStage(ctx, dep.ID, "等待服务健康")
 	digests, _ := json.Marshal(result.Digests)
 	s.finishDeployment(ctx, dep.ID, "succeeded", string(digests), "")
+	_ = s.Store.SetDeploymentStage(ctx, dep.ID, "完成")
 	s.setStackStatus(ctx, stackID, "healthy")
 	if s.Caddy != nil {
 		if err := s.Caddy.Push(ctx); err != nil {

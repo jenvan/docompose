@@ -112,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("GET /api/v1/stacks/{id}/revisions/{revision}/diff", s.handleRevisionDiff)
 	protected.HandleFunc("GET /api/v1/stacks/{id}/deployments", s.handleListDeployments)
 	protected.HandleFunc("GET /api/v1/stacks/{id}/deployments/{deployment}/diff", s.handleDeploymentDiff)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/deployments/{deployment}/cancel", s.handleCancelDeployment)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/deploy", s.handleDeployStack)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/down", s.handleDownStack)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/start", s.handleStartStack)

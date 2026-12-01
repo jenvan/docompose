@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS deployments (
   trigger_type TEXT NOT NULL,
   triggered_by TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL,
+  stage TEXT NOT NULL DEFAULT '',
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
   image_digests TEXT NOT NULL DEFAULT '{}',
   error TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
@@ -259,6 +261,12 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
 		return err
 	}
 	if err := s.ensureColumn("stacks", "deploy_timeout_seconds", "INTEGER NOT NULL DEFAULT 600"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("deployments", "stage", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("deployments", "cancel_requested", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("api_tokens", "paused_at", "TEXT"); err != nil {

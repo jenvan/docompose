@@ -162,6 +162,8 @@ export type Deployment = {
   revision_id?: number | null
   rollback_of?: number | null
   status: string
+  stage?: string
+  cancel_requested?: boolean
   trigger_type: string
   triggered_by: string
   image_digests: string

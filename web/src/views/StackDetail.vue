@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { parseDocument } from 'yaml'
 import { api, formatDate, type Deployment, type Stack, type StackService } from '../lib/api'
@@ -329,6 +329,21 @@ async function loadDeployments(id: number) {
   deployments.value = data.deployments || []
 }
 
+const cancelling = ref<number | null>(null)
+async function cancelDeployment(d: Deployment) {
+  if (!stack.value || !window.confirm(`取消部署 #${d.id}？`)) return
+  cancelling.value = d.id
+  try {
+    await api.post(`/stacks/${stack.value.id}/deployments/${d.id}/cancel`, {})
+    notice.value = '已请求取消部署'
+    await loadDeployments(stack.value.id)
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    cancelling.value = null
+  }
+}
+
 function imageDigests(d: Deployment): { service: string; digest: string }[] {
   try {
     const parsed = JSON.parse(d.image_digests || '{}') as Record<string, string>
@@ -556,7 +571,16 @@ async function scaleService(svc: StackService, delta: number) {
   }
 }
 
-onMounted(loadStack)
+let deployPoll: number | undefined
+onMounted(() => {
+  loadStack()
+  deployPoll = window.setInterval(() => {
+    if (stack.value && deployments.value.some((d) => d.status === 'running')) {
+      loadDeployments(stack.value.id).catch(() => {})
+    }
+  }, 3000)
+})
+onUnmounted(() => { if (deployPoll) window.clearInterval(deployPoll) })
 watch(name, loadStack)
 </script>
 
@@ -734,6 +758,7 @@ watch(name, loadStack)
                   <span v-if="d.rollback_of" class="chip">rollback of #{{ d.rollback_of }}</span>
                 </div>
                 <p class="mt-1 text-[10px] text-zinc-600">{{ formatDate(d.started_at) }} · {{ d.triggered_by || 'system' }}<span v-if="d.finished_at"> · {{ formatDate(d.finished_at) }}</span></p>
+                <p v-if="d.status === 'running'" class="mt-1 text-[10px] text-amber-300">{{ d.cancel_requested ? '正在取消...' : (d.stage || '部署中') }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   <span v-for="img in imageDigests(d)" :key="img.service" class="chip max-w-full truncate font-mono text-[10px]">{{ img.service }}: {{ img.digest }}</span>
                 </div>
@@ -745,6 +770,7 @@ watch(name, loadStack)
               <span v-for="change in imageChanges(d, idx)" :key="change" class="chip max-w-full truncate font-mono text-[10px]">{{ change }}</span>
             </div>
             <div class="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-edge/60 pt-3">
+              <button v-if="d.status === 'running'" class="btn-danger !px-2.5 !py-1.5 text-xs" :disabled="cancelling === d.id || d.cancel_requested" @click="cancelDeployment(d)">{{ cancelling === d.id ? '取消中...' : '取消部署' }}</button>
               <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="showDeploymentDiff(d)">查看变更</button>
               <button v-if="canRollback(d)" class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="rollingBack !== null" @click="rollback(d)">{{ rollingBack === d.id ? '回滚中...' : '回滚到此版本' }}</button>
             </div>

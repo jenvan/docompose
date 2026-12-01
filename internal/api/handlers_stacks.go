@@ -777,3 +777,26 @@ func (s *Server) handleScaleService(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"stack": stackView{Stack: detail.Stack}})
 }
+
+func (s *Server) handleCancelDeployment(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireOperator(w, r); !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return
+	}
+	depID, err := strconv.ParseInt(r.PathValue("deployment"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_id", "invalid deployment id")
+		return
+	}
+	if _, ok := s.requireStackAccess(w, r, id); !ok {
+		return
+	}
+	if err := s.Stacks.CancelDeployment(r.Context(), id, depID); err != nil {
+		writeStackError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"cancel_requested": true})
+}

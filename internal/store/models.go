@@ -130,18 +130,20 @@ type StackRevision struct {
 }
 
 type Deployment struct {
-	ID           int64      `json:"id"`
-	StackID      int64      `json:"stack_id"`
-	RevisionID   *int64     `json:"revision_id,omitempty"`
-	RollbackOf   *int64     `json:"rollback_of,omitempty"`
-	TriggerType  string     `json:"trigger_type"`
-	TriggeredBy  string     `json:"triggered_by"`
-	Status       string     `json:"status"`
-	ImageDigests string     `json:"image_digests"`
-	Error        string     `json:"error"`
-	Note         string     `json:"note"`
-	StartedAt    time.Time  `json:"started_at"`
-	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	ID              int64      `json:"id"`
+	StackID         int64      `json:"stack_id"`
+	RevisionID      *int64     `json:"revision_id,omitempty"`
+	RollbackOf      *int64     `json:"rollback_of,omitempty"`
+	TriggerType     string     `json:"trigger_type"`
+	TriggeredBy     string     `json:"triggered_by"`
+	Status          string     `json:"status"`
+	Stage           string     `json:"stage"`
+	CancelRequested bool       `json:"cancel_requested"`
+	ImageDigests    string     `json:"image_digests"`
+	Error           string     `json:"error"`
+	Note            string     `json:"note"`
+	StartedAt       time.Time  `json:"started_at"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
 }
 
 type AlertWebhookConfig struct {

@@ -318,6 +318,15 @@ curl -fsS "$BASE/stacks/1/deployments/9/diff" -H "Authorization: Bearer $TOKEN"
 
 普通部署比较“上一个成功部署的 revision”与“本次部署的 revision”；回滚比较“回滚前 `pre_*` 快照”与“回滚目标 revision”。这样回滚记录会显示回滚前后差异，而不是拿回滚后的文件和当前文件比较。
 
+### 3.7 部署取消
+
+```bash
+curl -fsS -X POST "$BASE/stacks/1/deployments/14/cancel" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "X-CSRF-Token: $CSRF"
+```
+
+部署记录新增 `stage`（准备、拉取/启动、等待健康、完成）和 `cancel_requested`。
+
 ### 3.8 service 级操作
 
 ```bash
