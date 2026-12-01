@@ -662,6 +662,12 @@ watch(name, loadStack)
       </section>
 
       <div class="space-y-4">
+        <section v-if="stack?.dirty" class="card border-amber-900/60 p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div><h2 class="text-sm font-medium text-amber-200">有未部署修改</h2><p class="mt-1 text-xs text-amber-300/80">compose.yaml 或 .env 与最近成功部署不一致。</p></div>
+            <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="deploying" @click="openDeploy">立即部署</button>
+          </div>
+        </section>
         <section class="card p-5">
           <div class="flex items-start justify-between gap-2">
             <div><h2 class="text-sm font-medium text-white">应用设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存应用级配置，不保存编辑器里的文件。</p></div>

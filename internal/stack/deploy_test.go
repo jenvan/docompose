@@ -170,3 +170,35 @@ func TestRollbackUsesSelectedDeploymentAndDigestOverride(t *testing.T) {
 		t.Fatalf("status = %s", stack.Status)
 	}
 }
+
+func TestDirtyComparesLatestSuccessfulDeployment(t *testing.T) {
+	svc, st := newStackService(t)
+	ctx := context.Background()
+	d, err := svc.Create(ctx, "web", "services:\n  web:\n    image: nginx:alpine\n", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Engine = &fakeEngine{}
+	if _, err := svc.Deploy(ctx, d.Stack.ID, "manual", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	stack, _ := st.GetStack(ctx, d.Stack.ID)
+	if svc.Dirty(ctx, stack) {
+		t.Fatal("should be clean after deploy")
+	}
+	next := "services:\n  web:\n    image: nginx:alpine\n    environment:\n      A: b\n"
+	if _, err := svc.Update(ctx, d.Stack.ID, &next, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	stack, _ = st.GetStack(ctx, d.Stack.ID)
+	if !svc.Dirty(ctx, stack) {
+		t.Fatal("should be dirty after manual edit")
+	}
+	if _, err := svc.Deploy(ctx, d.Stack.ID, "manual", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	stack, _ = st.GetStack(ctx, d.Stack.ID)
+	if svc.Dirty(ctx, stack) {
+		t.Fatal("should be clean after redeploy")
+	}
+}

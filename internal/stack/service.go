@@ -87,11 +87,21 @@ func (s *Service) Dirty(ctx context.Context, st *store.Stack) bool {
 	if err != nil {
 		envBytes = nil
 	}
-	revs, err := s.Store.ListRevisions(ctx, st.ID, 1)
-	if err != nil || len(revs) == 0 {
+	deps, err := s.Store.ListDeployments(ctx, st.ID, 100)
+	if err != nil {
 		return false
 	}
-	return checksum(string(composeBytes)) != revs[0].ComposeChecksum || checksum(string(envBytes)) != revs[0].EnvChecksum
+	for _, dep := range deps {
+		if (dep.Status != "succeeded" && dep.Status != "rolled_back") || dep.RevisionID == nil {
+			continue
+		}
+		rev, err := s.Store.GetRevision(ctx, *dep.RevisionID)
+		if err != nil {
+			continue
+		}
+		return checksum(string(composeBytes)) != rev.ComposeChecksum || checksum(string(envBytes)) != rev.EnvChecksum
+	}
+	return false
 }
 
 func (s *Service) Create(ctx context.Context, name, compose, env string) (*Detail, error) {
@@ -236,6 +246,11 @@ func (s *Service) Reorder(ctx context.Context, ids []int64) error {
 }
 
 func (s *Service) snapshot(ctx context.Context, stackID int64, compose, env, reason string) (*store.StackRevision, error) {
+	csum := checksum(compose)
+	esum := checksum(env)
+	if latest, err := s.Store.ListRevisions(ctx, stackID, 1); err == nil && len(latest) == 1 && latest[0].Reason != "initial" && latest[0].Reason != "adopt" && latest[0].ComposeChecksum == csum && latest[0].EnvChecksum == esum {
+		return &latest[0], nil
+	}
 	ref := filepath.Join(s.RevisionsRoot, fmt.Sprintf("%d", stackID), time.Now().UTC().Format("20060102T150405.000000000"))
 	if err := os.MkdirAll(ref, 0o700); err != nil {
 		return nil, err
@@ -246,7 +261,7 @@ func (s *Service) snapshot(ctx context.Context, stackID int64, compose, env, rea
 	if err := os.WriteFile(filepath.Join(ref, ".env"), []byte(env), 0o600); err != nil {
 		return nil, err
 	}
-	return s.Store.CreateRevision(ctx, stackID, checksum(compose), checksum(env), ref, reason)
+	return s.Store.CreateRevision(ctx, stackID, csum, esum, ref, reason)
 }
 
 func checksum(v string) string {
