@@ -27,6 +27,8 @@ const editJobSaving = ref(false)
 const renameTarget = ref<Certificate | null>(null)
 const renameName = ref('')
 const renameSaving = ref(false)
+const certTab = ref<'pool' | 'caddy' | 'jobs' | 'activity'>('pool')
+const auditLogs = ref<{ id: number; created_at: string; actor: string; action: string; target: string; result: string }[]>([])
 const viewTarget = ref<Certificate | null>(null)
 const certPEM = ref('')
 const certViewLoading = ref(false)
@@ -293,7 +295,11 @@ onMounted(load)
 
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
 
-    <section class="card mb-6 overflow-hidden">
+    <div class="mb-5 flex gap-1 overflow-x-auto border-b border-edge">
+      <button v-for="t in [['pool','证书池'],['caddy','Caddy 自动证书'],['jobs','自动任务'],['activity','操作记录']]" :key="t[0]" class="tab whitespace-nowrap" :class="{ active: certTab === t[0] }" @click="certTab = t[0] as any">{{ t[1] }}</button>
+    </div>
+
+    <section v-if="certTab === 'jobs'" class="card mb-6 overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
         <div>
           <h2 class="text-sm font-medium text-white">自动泛域名证书</h2>
@@ -353,7 +359,7 @@ onMounted(load)
       </div>
     </section>
 
-    <section v-if="showForm" class="card mb-6 p-5">
+    <section v-if="showForm && certTab === 'pool'" class="card mb-6 p-5">
       <div class="flex items-center justify-between">
         <div><h2 class="text-sm font-medium text-white">{{ rotateTarget ? '轮换证书' : '上传证书' }}</h2><p class="mt-1 text-xs text-amber-300">上传会覆盖匹配域名的自动证书；请确认 SAN 范围。</p></div>
         <button class="btn-ghost" @click="showForm = false">取消</button>
@@ -366,7 +372,7 @@ onMounted(load)
       </form>
     </section>
 
-    <section v-if="renameTarget" class="card mb-6 p-5">
+    <section v-if="renameTarget && certTab === 'pool'" class="card mb-6 p-5">
       <div class="flex items-center justify-between">
         <div><h2 class="text-sm font-medium text-white">重命名证书</h2><p class="mt-1 text-xs text-zinc-500">只修改显示名称，不影响证书指纹、SAN 或 Caddy 配置。</p></div>
         <button class="btn-ghost" @click="renameTarget = null">取消</button>
@@ -377,7 +383,7 @@ onMounted(load)
       </form>
     </section>
 
-    <section v-if="viewTarget" class="card mb-6 overflow-hidden">
+    <section v-if="viewTarget && certTab === 'pool'" class="card mb-6 overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
         <div><h2 class="text-sm font-medium text-white">查看证书 · {{ viewTarget.name }}</h2><p class="mt-1 text-xs text-zinc-500">展示公钥证书链；私钥仅在下方通过加密 ZIP 导出。</p></div>
         <div class="flex gap-2"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="viewTarget = null; certPEM = ''">关闭</button></div>
@@ -399,7 +405,7 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="card mb-6 overflow-hidden">
+    <section v-if="certTab === 'caddy'" class="card mb-6 overflow-hidden">
       <div class="flex items-center justify-between border-b border-edge px-4 py-3">
         <div><h2 class="text-sm font-medium text-white">Caddy 自动证书</h2><p class="mt-1 text-[10px] text-zinc-600">Caddy 自行申请和续期的证书，只读。</p></div>
         <span class="chip">{{ caddyCerts.length }}</span>
@@ -416,7 +422,18 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="card overflow-hidden">
+    <section v-if="certTab === 'activity'" class="card overflow-hidden">
+      <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">证书操作记录</h2><p class="mt-1 text-[10px] text-zinc-600">来自审计日志；包含上传、轮换、删除、改名和私钥导出。</p></div>
+      <div v-if="!auditLogs.length" class="px-4 py-10 text-center text-sm text-zinc-600">暂无证书操作记录</div>
+      <div v-else class="divide-y divide-edge">
+        <div v-for="a in auditLogs" :key="a.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+          <div><span class="font-mono text-zinc-300">{{ a.action }}</span><p class="mt-1 text-[10px] text-zinc-500">{{ a.actor }} · {{ formatDate(a.created_at) }}</p></div>
+          <span class="chip" :class="a.result === 'success' ? 'border-emerald-900/60 text-emerald-300' : 'border-red-900/60 text-red-300'">{{ a.result }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="certTab === 'pool'" class="card overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
         <div><h2 class="text-sm font-medium text-white">证书池</h2><p class="mt-1 text-xs text-zinc-500">手动上传 + 自动 lego 签发；Caddy 自动申请的证书不在此列表。</p></div>
         <div class="flex items-center gap-2"><span class="chip">{{ visibleCerts.length }}</span><button class="btn-primary !px-3 !py-1.5 text-xs" @click="openCreate">上传证书</button></div>
