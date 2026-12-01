@@ -6,6 +6,10 @@
 
 ### Added
 
+- 站点反代增强（P2-10a/b）：多 upstream/负载均衡、Basic Auth、IP allow/deny、请求/响应 headers、Forward Auth。
+
+### Added
+
 - 部署可观测性：记录部署阶段（准备、拉取/启动、等待健康、完成），历史页显示阶段和取消按钮；取消部署会中断 Compose Up 并标记失败。
 
 ### Added
