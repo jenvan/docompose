@@ -40,22 +40,35 @@ type APIToken struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
+type BasicAuthUser struct {
+	Username     string `json:"username"`
+	PasswordHash string `json:"password_hash,omitempty"`
+}
+
 type SiteOptions struct {
-	TLSMode               string `json:"tls_mode"`
-	HTTPRedirect          bool   `json:"http_redirect"`
-	HSTS                  bool   `json:"hsts"`
-	WWWRedirect           bool   `json:"www_redirect"`
-	Streaming             bool   `json:"streaming"`
-	ConnectTimeout        string `json:"connect_timeout"`
-	ResponseHeaderTimeout string `json:"response_header_timeout"`
-	MaxBodyBytes          int64  `json:"max_body_bytes"`
-	Compression           string `json:"compression"`
-	SecurityHeaders       bool   `json:"security_headers"`
-	AccessLog             bool   `json:"access_log"`
+	TLSMode               string            `json:"tls_mode"`
+	HTTPRedirect          bool              `json:"http_redirect"`
+	HSTS                  bool              `json:"hsts"`
+	WWWRedirect           bool              `json:"www_redirect"`
+	Streaming             bool              `json:"streaming"`
+	ConnectTimeout        string            `json:"connect_timeout"`
+	ResponseHeaderTimeout string            `json:"response_header_timeout"`
+	MaxBodyBytes          int64             `json:"max_body_bytes"`
+	Compression           string            `json:"compression"`
+	SecurityHeaders       bool              `json:"security_headers"`
+	AccessLog             bool              `json:"access_log"`
+	Upstreams             []string          `json:"upstreams,omitempty"`
+	LoadBalance           string            `json:"load_balance,omitempty"`
+	BasicAuth             []BasicAuthUser   `json:"basic_auth,omitempty"`
+	IPAllow               []string          `json:"ip_allow,omitempty"`
+	IPDeny                []string          `json:"ip_deny,omitempty"`
+	RequestHeaders        map[string]string `json:"request_headers,omitempty"`
+	ResponseHeaders       map[string]string `json:"response_headers,omitempty"`
+	ForwardAuth           string            `json:"forward_auth,omitempty"`
 }
 
 func DefaultSiteOptions() SiteOptions {
-	return SiteOptions{TLSMode: "auto", HTTPRedirect: true, Streaming: true, Compression: "none"}
+	return SiteOptions{TLSMode: "auto", HTTPRedirect: true, Streaming: true, Compression: "none", LoadBalance: "round_robin"}
 }
 
 type Site struct {

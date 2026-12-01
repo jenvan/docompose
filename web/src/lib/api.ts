@@ -98,6 +98,14 @@ export type SiteOptions = {
   max_body_bytes: number
   compression: 'none' | 'gzip' | 'zstd'
   security_headers: boolean
+  upstreams?: string[]
+  load_balance?: string
+  basic_auth?: { username: string }[]
+  ip_allow?: string[]
+  ip_deny?: string[]
+  request_headers?: Record<string, string>
+  response_headers?: Record<string, string>
+  forward_auth?: string
 }
 
 export type Site = {

@@ -17,21 +17,23 @@ type siteView struct {
 }
 
 type siteInput struct {
-	Name         string            `json:"name"`
-	Kind         string            `json:"kind"`
-	UpstreamType string            `json:"upstream_type"`
-	Upstream     string            `json:"upstream"`
-	StackID      *int64            `json:"stack_id"`
-	ServiceName  string            `json:"service_name"`
-	ServicePort  int               `json:"service_port"`
-	Options      store.SiteOptions `json:"options"`
-	Enabled      *bool             `json:"enabled"`
-	Primary      string            `json:"primary_domain"`
-	Aliases      []string          `json:"aliases"`
+	Name           string                `json:"name"`
+	Kind           string                `json:"kind"`
+	UpstreamType   string                `json:"upstream_type"`
+	Upstream       string                `json:"upstream"`
+	StackID        *int64                `json:"stack_id"`
+	ServiceName    string                `json:"service_name"`
+	ServicePort    int                   `json:"service_port"`
+	Options        store.SiteOptions     `json:"options"`
+	Enabled        *bool                 `json:"enabled"`
+	Primary        string                `json:"primary_domain"`
+	Aliases        []string              `json:"aliases"`
+	BasicAuthUsers []site.BasicAuthInput `json:"basic_auth_users"`
 }
 
 func toSiteView(s store.Site) siteView {
 	v := siteView{Site: s, Aliases: []string{}}
+	v.OptionsData.BasicAuth = sanitizeBasicAuth(s.OptionsData.BasicAuth)
 	for _, d := range s.Domains {
 		if d.IsPrimary {
 			v.PrimaryDomain = d.Domain
@@ -87,7 +89,7 @@ func (s *Server) handleCreateSite(w http.ResponseWriter, r *http.Request) {
 	site, err := s.Sites.Create(r.Context(), site.Input{
 		Name: in.Name, Kind: in.Kind, UpstreamType: in.UpstreamType, Upstream: in.Upstream,
 		StackID: in.StackID, ServiceName: in.ServiceName, ServicePort: in.ServicePort, Options: in.Options,
-		Enabled: enabled, Primary: in.Primary, Aliases: in.Aliases,
+		Enabled: enabled, Primary: in.Primary, Aliases: in.Aliases, BasicAuthUsers: in.BasicAuthUsers,
 	})
 	if err != nil {
 		writeSiteError(w, err)
@@ -116,7 +118,7 @@ func (s *Server) handleUpdateSite(w http.ResponseWriter, r *http.Request) {
 	site, err := s.Sites.Update(r.Context(), id, site.Input{
 		Name: in.Name, Kind: in.Kind, UpstreamType: in.UpstreamType, Upstream: in.Upstream,
 		StackID: in.StackID, ServiceName: in.ServiceName, ServicePort: in.ServicePort, Options: in.Options,
-		Enabled: enabled, Primary: in.Primary, Aliases: in.Aliases,
+		Enabled: enabled, Primary: in.Primary, Aliases: in.Aliases, BasicAuthUsers: in.BasicAuthUsers,
 	})
 	if err != nil {
 		writeSiteError(w, err)
@@ -160,6 +162,14 @@ func (s *Server) handleReorderSites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func sanitizeBasicAuth(users []store.BasicAuthUser) []store.BasicAuthUser {
+	out := make([]store.BasicAuthUser, 0, len(users))
+	for _, u := range users {
+		out = append(out, store.BasicAuthUser{Username: u.Username})
+	}
+	return out
 }
 
 func writeSiteError(w http.ResponseWriter, err error) {

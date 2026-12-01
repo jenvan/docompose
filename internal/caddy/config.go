@@ -35,7 +35,7 @@ func (b Builder) Build(sites []store.Site, certs []store.Certificate, certPaths 
 	if b.PanelHost != "" {
 		hosts := []string{strings.ToLower(b.PanelHost)}
 		httpRoutes = append(httpRoutes, redirectRoute(hosts, "https"))
-		httpsRoutes = append(httpsRoutes, proxyRoute(hosts, b.PanelUpstream, store.DefaultSiteOptions(), false))
+		httpsRoutes = append(httpsRoutes, proxyRoute(hosts, []string{b.PanelUpstream}, nil, nil, store.DefaultSiteOptions(), false))
 	}
 	exactSites := []store.Site{}
 	wildcardSites := []store.Site{}
@@ -61,18 +61,46 @@ func (b Builder) Build(sites []store.Site, certs []store.Certificate, certPaths 
 		if len(hosts) == 0 {
 			continue
 		}
-		upstream := site.Upstream
+		upstreams := []string{site.Upstream}
+		upstreams = append(upstreams, opts.Upstreams...)
 		if site.UpstreamType == "host" {
-			upstream = hostUpstream(upstream)
+			for i := range upstreams {
+				upstreams[i] = hostUpstream(upstreams[i])
+			}
 		}
-		if opts.TLSMode == "off" {
-			httpRoutes = append(httpRoutes, proxyRoute(hosts, upstream, opts, false))
-		} else if opts.HTTPRedirect {
-			httpRoutes = append(httpRoutes, redirectRoute(hosts, "https"))
-			httpsRoutes = append(httpsRoutes, proxyRoute(hosts, upstream, opts, false))
+		allow, deny := opts.IPAllow, opts.IPDeny
+		if len(allow) > 0 {
+			// allow-list: proxy only allowed ranges, then deny the rest of this host.
+			routes := []any{}
+			if len(deny) > 0 {
+				routes = append(routes, denyRoute(hosts, deny))
+			}
+			routes = append(routes, proxyRoute(hosts, upstreams, allow, nil, opts, false))
+			routes = append(routes, denyRoute(hosts, nil))
+			if opts.TLSMode == "off" {
+				httpRoutes = append(httpRoutes, routes...)
+			} else if opts.HTTPRedirect {
+				httpRoutes = append(httpRoutes, redirectRoute(hosts, "https"))
+				httpsRoutes = append(httpsRoutes, routes...)
+			} else {
+				httpRoutes = append(httpRoutes, routes...)
+				httpsRoutes = append(httpsRoutes, routes...)
+			}
 		} else {
-			httpRoutes = append(httpRoutes, proxyRoute(hosts, upstream, opts, false))
-			httpsRoutes = append(httpsRoutes, proxyRoute(hosts, upstream, opts, false))
+			routes := []any{}
+			if len(deny) > 0 {
+				routes = append(routes, denyRoute(hosts, deny))
+			}
+			routes = append(routes, proxyRoute(hosts, upstreams, nil, nil, opts, false))
+			if opts.TLSMode == "off" {
+				httpRoutes = append(httpRoutes, routes...)
+			} else if opts.HTTPRedirect {
+				httpRoutes = append(httpRoutes, redirectRoute(hosts, "https"))
+				httpsRoutes = append(httpsRoutes, routes...)
+			} else {
+				httpRoutes = append(httpRoutes, routes...)
+				httpsRoutes = append(httpsRoutes, routes...)
+			}
 		}
 		if opts.WWWRedirect && site.Kind != "wildcard" {
 			if www := wwwHost(hosts); www != "" {
@@ -144,8 +172,29 @@ func (b Builder) CertificatePath(c store.Certificate) CertPath {
 	return CertPath{Cert: filepath.Join(base, "cert.pem"), Key: filepath.Join(base, "key.pem")}
 }
 
-func proxyRoute(hosts []string, upstream string, opts store.SiteOptions, flush bool) map[string]any {
+func proxyRoute(hosts []string, upstreams, allow, deny []string, opts store.SiteOptions, flush bool) map[string]any {
 	handlers := []any{}
+	if len(opts.BasicAuth) > 0 {
+		accounts := map[string]any{}
+		for _, u := range opts.BasicAuth {
+			if u.Username != "" && u.PasswordHash != "" {
+				accounts[u.Username] = u.PasswordHash
+			}
+		}
+		if len(accounts) > 0 {
+			handlers = append(handlers, map[string]any{"handler": "authentication", "providers": map[string]any{"http_basic": map[string]any{"accounts": accounts}}})
+		}
+	}
+	if opts.ForwardAuth != "" {
+		handlers = append(handlers, map[string]any{"handler": "forward_auth", "uri": opts.ForwardAuth, "copy_headers": []any{"Remote-User", "Remote-Groups", "Remote-Email"}})
+	}
+	if len(opts.RequestHeaders) > 0 {
+		set := map[string][]string{}
+		for k, v := range opts.RequestHeaders {
+			set[k] = []string{v}
+		}
+		handlers = append(handlers, map[string]any{"handler": "headers", "request": map[string]any{"set": set}})
+	}
 	if opts.MaxBodyBytes > 0 {
 		handlers = append(handlers, map[string]any{"handler": "request_body", "max_size": opts.MaxBodyBytes})
 	}
@@ -166,9 +215,25 @@ func proxyRoute(hosts []string, upstream string, opts store.SiteOptions, flush b
 			handlers = append(handlers, map[string]any{"handler": "headers", "response": map[string]any{"set": set}})
 		}
 	}
+	if len(opts.ResponseHeaders) > 0 {
+		set := map[string][]string{}
+		for k, v := range opts.ResponseHeaders {
+			set[k] = []string{v}
+		}
+		handlers = append(handlers, map[string]any{"handler": "headers", "response": map[string]any{"set": set}})
+	}
+	ups := make([]any, 0, len(upstreams))
+	for _, u := range upstreams {
+		if u != "" {
+			ups = append(ups, map[string]any{"dial": u})
+		}
+	}
 	handler := map[string]any{
 		"handler":   "reverse_proxy",
-		"upstreams": []any{map[string]any{"dial": upstream}},
+		"upstreams": ups,
+	}
+	if opts.LoadBalance != "" && opts.LoadBalance != "round_robin" {
+		handler["load_balancing"] = map[string]any{"selection_policy": map[string]any{"policy": opts.LoadBalance}}
 	}
 	if opts.Streaming || flush {
 		handler["flush_interval"] = -1
@@ -184,9 +249,24 @@ func proxyRoute(hosts []string, upstream string, opts store.SiteOptions, flush b
 		handler["transport"] = transport
 	}
 	handlers = append(handlers, handler)
+	match := map[string]any{"host": hosts}
+	if len(allow) > 0 {
+		match["remote_ip"] = map[string]any{"ranges": allow}
+	}
 	return map[string]any{
-		"match":  []any{map[string]any{"host": hosts}},
+		"match":  []any{match},
 		"handle": handlers,
+	}
+}
+
+func denyRoute(hosts, ranges []string) map[string]any {
+	match := map[string]any{"host": hosts}
+	if len(ranges) > 0 {
+		match["remote_ip"] = map[string]any{"ranges": ranges}
+	}
+	return map[string]any{
+		"match":  []any{match},
+		"handle": []any{map[string]any{"handler": "static_response", "status_code": 403}},
 	}
 }
 

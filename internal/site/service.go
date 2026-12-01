@@ -16,6 +16,8 @@ import (
 	"docompose/internal/caddy"
 	"docompose/internal/compose"
 	"docompose/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 var (
@@ -26,17 +28,23 @@ var (
 var nameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$`)
 
 type Input struct {
-	Name         string            `json:"name"`
-	Kind         string            `json:"kind"`
-	UpstreamType string            `json:"upstream_type"`
-	Upstream     string            `json:"upstream"`
-	StackID      *int64            `json:"stack_id"`
-	ServiceName  string            `json:"service_name"`
-	ServicePort  int               `json:"service_port"`
-	Options      store.SiteOptions `json:"options"`
-	Enabled      bool              `json:"enabled"`
-	Primary      string            `json:"primary_domain"`
-	Aliases      []string          `json:"aliases"`
+	Name           string            `json:"name"`
+	Kind           string            `json:"kind"`
+	UpstreamType   string            `json:"upstream_type"`
+	Upstream       string            `json:"upstream"`
+	StackID        *int64            `json:"stack_id"`
+	ServiceName    string            `json:"service_name"`
+	ServicePort    int               `json:"service_port"`
+	Options        store.SiteOptions `json:"options"`
+	Enabled        bool              `json:"enabled"`
+	Primary        string            `json:"primary_domain"`
+	Aliases        []string          `json:"aliases"`
+	BasicAuthUsers []BasicAuthInput  `json:"basic_auth_users"`
+}
+
+type BasicAuthInput struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 type Service struct {
@@ -61,6 +69,9 @@ func (s *Service) Create(ctx context.Context, in Input) (*store.Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.applyBasicAuth(ctx, 0, &in.Options, in.BasicAuthUsers); err != nil {
+		return nil, err
+	}
 	optionsJSON, _ := json.Marshal(in.Options)
 	site, err := s.Store.CreateSite(ctx, in.Name, in.Kind, in.UpstreamType, in.Upstream, in.StackID, in.ServiceName, in.ServicePort, string(optionsJSON), in.Enabled, in.Primary, in.Aliases)
 	if err != nil {
@@ -76,6 +87,9 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (*store.Site, 
 	}
 	in, err := s.validate(ctx, in, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.applyBasicAuth(ctx, id, &in.Options, in.BasicAuthUsers); err != nil {
 		return nil, err
 	}
 	optionsJSON, _ := json.Marshal(in.Options)
@@ -103,6 +117,44 @@ func (s *Service) Reorder(ctx context.Context, ids []int64) error {
 		return err
 	}
 	s.push(ctx)
+	return nil
+}
+
+func (s *Service) applyBasicAuth(ctx context.Context, id int64, opts *store.SiteOptions, users []BasicAuthInput) error {
+	var existing []store.BasicAuthUser
+	if id > 0 {
+		if old, err := s.Store.GetSite(ctx, id); err == nil {
+			existing = store.ParseSiteOptions(old.Options).BasicAuth
+		}
+	}
+	if users == nil {
+		opts.BasicAuth = existing
+		return nil
+	}
+	old := map[string]string{}
+	for _, u := range existing {
+		old[u.Username] = u.PasswordHash
+	}
+	out := []store.BasicAuthUser{}
+	for _, u := range users {
+		name := strings.TrimSpace(u.Username)
+		if name == "" {
+			continue
+		}
+		hash := old[name]
+		if u.Password != "" {
+			b, err := bcrypt.GenerateFromPassword([]byte(u.Password), bcrypt.DefaultCost)
+			if err != nil {
+				return err
+			}
+			hash = string(b)
+		}
+		if hash == "" {
+			continue
+		}
+		out = append(out, store.BasicAuthUser{Username: name, PasswordHash: hash})
+	}
+	opts.BasicAuth = out
 	return nil
 }
 

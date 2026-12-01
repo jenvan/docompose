@@ -12,12 +12,19 @@ const certs = ref<Certificate[]>([])
 const services = ref<StackService[]>([])
 const error = ref('')
 const saving = ref(false)
+const upstreamsText = ref('')
+const ipAllowText = ref('')
+const ipDenyText = ref('')
+const requestHeadersText = ref('')
+const responseHeadersText = ref('')
+const basicUsers = ref<{ username: string; password: string }[]>([])
 const tab = ref<'overview' | 'options'>('overview')
 
 const defaultOptions: SiteOptions = {
   tls_mode: 'auto', http_redirect: true, hsts: false, www_redirect: false, streaming: true,
   connect_timeout: '', response_header_timeout: '', max_body_bytes: 0, compression: 'none',
-  security_headers: false,
+  security_headers: false, upstreams: [], load_balance: 'round_robin', basic_auth: [],
+  ip_allow: [], ip_deny: [], request_headers: {}, response_headers: {}, forward_auth: '',
 }
 
 const form = reactive({
@@ -81,6 +88,12 @@ async function load() {
     form.service_port = s.service_port || 0
     form.enabled = s.enabled
     form.options = { ...defaultOptions, ...(s.options || {}) }
+    upstreamsText.value = (form.options.upstreams || []).join('\n')
+    ipAllowText.value = (form.options.ip_allow || []).join(', ')
+    ipDenyText.value = (form.options.ip_deny || []).join(', ')
+    requestHeadersText.value = Object.entries(form.options.request_headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n')
+    responseHeadersText.value = Object.entries(form.options.response_headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n')
+    basicUsers.value = (form.options.basic_auth || []).map((u) => ({ username: u.username, password: '' }))
     await stackServices(form.stack_id)
     if (!form.service_name && services.value.length) {
       form.service_name = services.value[0].name
@@ -108,6 +121,8 @@ async function onStackChange() {
   }
 }
 
+function addBasicUser() { basicUsers.value.push({ username: '', password: '' }) }
+
 async function save() {
   if (!site.value) return
   if (form.upstream_type === 'service' && (!form.stack_id || !form.service_name || !form.service_port)) {
@@ -118,11 +133,17 @@ async function save() {
   error.value = ''
   try {
     const aliases = form.aliases.split(/[\n,]/).map((v) => v.trim()).filter(Boolean)
+    const lines = (v: string) => v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
+    const headers = (v: string) => Object.fromEntries(v.split('\n').map((line) => {
+      const i = line.indexOf(':')
+      return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : null
+    }).filter((x): x is [string, string] => !!x))
+    const options = { ...form.options, upstreams: lines(upstreamsText.value), ip_allow: lines(ipAllowText.value), ip_deny: lines(ipDenyText.value), request_headers: headers(requestHeadersText.value), response_headers: headers(responseHeadersText.value) }
     await api.put(`/sites/${site.value.id}`, {
       name: form.name.trim(), kind: form.kind, primary_domain: form.primary.trim(), aliases: form.kind === 'wildcard' ? [] : aliases,
       upstream_type: form.upstream_type, upstream: form.upstream.trim(),
       stack_id: form.stack_id, service_name: form.service_name, service_port: form.service_port,
-      options: form.options, enabled: form.enabled,
+      options, basic_auth_users: basicUsers.value, enabled: form.enabled,
     })
     await refreshSites()
     await load()
@@ -276,6 +297,30 @@ watch(id, load)
             <label class="block"><span class="label">响应头超时</span><input v-model="form.options.response_header_timeout" class="input font-mono" placeholder="30s" /></label>
           </div>
           <p class="text-[10px] text-zinc-500">超时格式如 <code class="font-mono">5s</code>、<code class="font-mono">1m</code>；修改后保存会重新推送 Caddy 配置。</p>
+        </div>
+      </section>
+
+      <section class="card p-5 lg:col-span-2">
+        <h2 class="text-sm font-medium text-white">上游与访问控制</h2>
+        <p class="mt-1 text-[10px] text-zinc-500">额外 upstream 每行一个；IP 支持单个地址或 CIDR。Basic Auth 密码留空表示保留原密码。</p>
+        <div class="mt-4 grid gap-4 lg:grid-cols-2">
+          <label class="block"><span class="label">额外 upstream（每行一个）</span><textarea v-model="upstreamsText" class="input min-h-[80px] font-mono text-xs" placeholder="api:8080" /></label>
+          <div class="space-y-3">
+            <label class="block"><span class="label">负载均衡</span><select v-model="form.options.load_balance" class="input"><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="random">random</option><option value="first">first</option><option value="ip_hash">ip_hash</option><option value="uri_hash">uri_hash</option></select></label>
+            <label class="block"><span class="label">Forward Auth URI（可空）</span><input v-model="form.options.forward_auth" class="input font-mono text-xs" placeholder="http://auth:9091" /></label>
+          </div>
+          <label class="block"><span class="label">IP allow（逗号/换行分隔）</span><textarea v-model="ipAllowText" class="input min-h-[64px] font-mono text-xs" placeholder="10.0.0.0/8" /></label>
+          <label class="block"><span class="label">IP deny（逗号/换行分隔）</span><textarea v-model="ipDenyText" class="input min-h-[64px] font-mono text-xs" placeholder="192.0.2.0/24" /></label>
+          <label class="block"><span class="label">请求 headers（每行 Key: Value）</span><textarea v-model="requestHeadersText" class="input min-h-[80px] font-mono text-xs" placeholder="X-Real-IP: {remote_host}" /></label>
+          <label class="block"><span class="label">响应 headers（每行 Key: Value）</span><textarea v-model="responseHeadersText" class="input min-h-[80px] font-mono text-xs" placeholder="X-Content-Type-Options: nosniff" /></label>
+        </div>
+        <div class="mt-4 border-t border-edge pt-4">
+          <div class="flex items-center justify-between"><h3 class="text-xs font-medium text-white">Basic Auth</h3><button type="button" class="text-xs text-accent" @click="addBasicUser">+ 添加用户</button></div>
+          <div v-for="(u, i) in basicUsers" :key="i" class="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <input v-model="u.username" class="input !py-1.5 font-mono text-xs" placeholder="username" />
+            <input v-model="u.password" type="password" class="input !py-1.5 text-xs" placeholder="密码（留空保留）" autocomplete="new-password" />
+            <button type="button" class="btn-ghost !px-2 !py-1 text-xs" @click="basicUsers.splice(i, 1)">×</button>
+          </div>
         </div>
       </section>
     </div>
