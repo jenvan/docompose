@@ -3,6 +3,7 @@ package stack
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -101,8 +102,9 @@ func TestDeployWithImageOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dep.Status != "succeeded" || !strings.Contains(fake.override, "nginx:sha-123") || !strings.Contains(fake.override, "web:") {
-		t.Fatalf("deployment = %+v override=%q", dep, fake.override)
+	raw, _ := os.ReadFile(filepath.Join(d.Stack.Path, "compose.yaml"))
+	if dep.Status != "succeeded" || !strings.Contains(string(raw), "nginx:sha-123") {
+		t.Fatalf("deployment = %+v compose=%q", dep, string(raw))
 	}
 	if _, err := svc.DeployWithOptions(ctx, d.Stack.ID, "api", "ci", DeployOptions{Tags: map[string]string{"": "bad"}}); err == nil {
 		t.Fatal("expected invalid tag override")
@@ -120,8 +122,9 @@ func TestDeployTagsDeriveRepositoryPerService(t *testing.T) {
 	if _, err := svc.DeployWithOptions(context.Background(), d.Stack.ID, "api", "ci", DeployOptions{Tags: map[string]string{"web": "sha-web", "worker": "sha-worker"}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(fake.override, "ghcr.io/acme/app:sha-web") || !strings.Contains(fake.override, "ghcr.io/acme/app:sha-worker") || strings.Contains(fake.override, "old-web") || strings.Contains(fake.override, "old-worker") {
-		t.Fatalf("override = %q", fake.override)
+	raw, _ := os.ReadFile(filepath.Join(d.Stack.Path, "compose.yaml"))
+	if !strings.Contains(string(raw), "ghcr.io/acme/app:sha-web") || !strings.Contains(string(raw), "ghcr.io/acme/app:sha-worker") || strings.Contains(string(raw), "old-web") || strings.Contains(string(raw), "old-worker") {
+		t.Fatalf("compose = %q", string(raw))
 	}
 }
 

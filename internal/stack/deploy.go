@@ -14,6 +14,8 @@ import (
 	"docompose/internal/alerts"
 	"docompose/internal/compose"
 	"docompose/internal/store"
+
+	"gopkg.in/yaml.v3"
 )
 
 var ErrNoEngine = errors.New("compose engine is not available")
@@ -104,7 +106,21 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 	if err := s.Store.SetStackStatus(ctx, stackID, "deploying"); err != nil {
 		return nil, err
 	}
-	rev, err := s.snapshot(ctx, stackID, detail.Compose, detail.Env, "pre_deploy")
+	composeContent := detail.Compose
+	if len(opts.Tags) > 0 {
+		composeContent, err = applyComposeTags(composeContent, opts.Tags)
+		if err != nil {
+			s.setStackStatus(ctx, stackID, "failed")
+			return nil, err
+		}
+		if composeContent != detail.Compose {
+			if err := writeFileAtomic(filepath.Join(st.Path, "compose.yaml"), []byte(composeContent)); err != nil {
+				s.setStackStatus(ctx, stackID, "failed")
+				return nil, err
+			}
+		}
+	}
+	rev, err := s.snapshot(ctx, stackID, composeContent, detail.Env, "pre_deploy")
 	if err != nil {
 		s.setStackStatus(ctx, stackID, "failed")
 		return nil, err
@@ -119,15 +135,6 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 	defer cancelDeploy()
 	s.registerCancel(dep.ID, cancelDeploy)
 	defer s.unregisterCancel(dep.ID)
-	override, err := s.writeTagOverride(st, opts.Tags)
-	if err != nil {
-		s.finishDeployment(ctx, dep.ID, "failed", "{}", err.Error())
-		s.setStackStatus(ctx, stackID, "failed")
-		return nil, err
-	}
-	if override != "" {
-		defer func() { _ = os.Remove(override) }()
-	}
 	_ = s.Store.SetDeploymentStage(ctx, dep.ID, "拉取镜像并启动")
 	timeout := time.Duration(st.DeployTimeoutSeconds) * time.Second
 	if timeout <= 0 {
@@ -136,7 +143,7 @@ func (s *Service) DeployWithOptions(ctx context.Context, stackID int64, triggerT
 	upCtx, cancel := context.WithTimeout(deployCtx, timeout)
 	defer cancel()
 	result, err := s.Engine.Up(upCtx, compose.Spec{
-		Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env", OverrideFile: override,
+		Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env",
 	})
 	if err != nil && errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("deploy timed out after %s: %w", timeout, err)
@@ -272,19 +279,92 @@ func (s *Service) rollbackToDeployment(ctx context.Context, st *store.Stack, tar
 	return s.Store.GetDeployment(ctx, dep.ID)
 }
 
-func (s *Service) writeTagOverride(st *store.Stack, tags map[string]string) (string, error) {
-	if len(tags) == 0 {
-		return "", nil
+func applyComposeReplicas(content, service string, replicas int) (string, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
+		return "", fmt.Errorf("parse compose: %w", err)
 	}
-	infos, err := compose.Catalog(filepath.Join(st.Path, "compose.yaml"))
+	if len(doc.Content) == 0 {
+		return "", fmt.Errorf("%w: empty compose", ErrValidation)
+	}
+	root := doc.Content[0]
+	var services *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "services" {
+			services = root.Content[i+1]
+			break
+		}
+	}
+	if services == nil || services.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w: compose has no services", ErrValidation)
+	}
+	var node *yaml.Node
+	for i := 0; i+1 < len(services.Content); i += 2 {
+		if services.Content[i].Value == service {
+			node = services.Content[i+1]
+			break
+		}
+	}
+	if node == nil || node.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w: service %q not found", ErrValidation, service)
+	}
+	var deploy *yaml.Node
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == "deploy" {
+			deploy = node.Content[i+1]
+			break
+		}
+	}
+	if deploy == nil {
+		deploy = &yaml.Node{Kind: yaml.MappingNode}
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "deploy"}, deploy)
+	}
+	if deploy.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w: service %q deploy is not a map", ErrValidation, service)
+	}
+	found := false
+	for i := 0; i+1 < len(deploy.Content); i += 2 {
+		if deploy.Content[i].Value == "replicas" {
+			deploy.Content[i+1].Kind = yaml.ScalarNode
+			deploy.Content[i+1].Tag = "!!int"
+			deploy.Content[i+1].Value = fmt.Sprintf("%d", replicas)
+			found = true
+			break
+		}
+	}
+	if !found {
+		deploy.Content = append(deploy.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "replicas"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprintf("%d", replicas)})
+	}
+	out, err := yaml.Marshal(&doc)
 	if err != nil {
-		return "", fmt.Errorf("read compose services: %w", err)
+		return "", err
 	}
-	images := map[string]string{}
-	for _, info := range infos {
-		images[info.Name] = info.Image
+	return string(out), nil
+}
+
+func applyComposeTags(content string, tags map[string]string) (string, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
+		return "", fmt.Errorf("parse compose: %w", err)
 	}
-	lines := []string{"services:"}
+	if len(doc.Content) == 0 {
+		return "", fmt.Errorf("%w: empty compose", ErrValidation)
+	}
+	root := doc.Content[0]
+	var services *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "services" {
+			services = root.Content[i+1]
+			break
+		}
+	}
+	if services == nil || services.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w: compose has no services", ErrValidation)
+	}
+	index := map[string]*yaml.Node{}
+	for i := 0; i+1 < len(services.Content); i += 2 {
+		index[services.Content[i].Value] = services.Content[i+1]
+	}
 	for service, tag := range tags {
 		service = strings.TrimSpace(service)
 		tag = strings.TrimSpace(tag)
@@ -294,11 +374,21 @@ func (s *Service) writeTagOverride(st *store.Stack, tags map[string]string) (str
 		if strings.ContainsAny(tag, " \t\r\n") || strings.Contains(tag, "/") {
 			return "", fmt.Errorf("%w: invalid tag for service %q", ErrValidation, service)
 		}
-		baseImage := strings.TrimSpace(images[service])
-		if baseImage == "" {
-			return "", fmt.Errorf("%w: service %q has no image in compose.yaml", ErrValidation, service)
+		node := index[service]
+		if node == nil || node.Kind != yaml.MappingNode {
+			return "", fmt.Errorf("%w: service %q not found", ErrValidation, service)
 		}
-		ref := repositoryOf(baseImage)
+		var imageNode *yaml.Node
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == "image" {
+				imageNode = node.Content[i+1]
+				break
+			}
+		}
+		if imageNode == nil {
+			return "", fmt.Errorf("%w: service %q has no image", ErrValidation, service)
+		}
+		ref := repositoryOf(imageNode.Value)
 		if strings.HasPrefix(tag, "@") {
 			ref += tag
 		} else if strings.HasPrefix(tag, "sha256:") {
@@ -306,13 +396,13 @@ func (s *Service) writeTagOverride(st *store.Stack, tags map[string]string) (str
 		} else {
 			ref += ":" + tag
 		}
-		lines = append(lines, fmt.Sprintf("  %s:\n    image: %q", service, ref))
+		imageNode.Value = ref
 	}
-	path := filepath.Join(st.Path, ".tags-"+time.Now().UTC().Format("20060102T150405.000000000")+".yaml")
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
 		return "", err
 	}
-	return path, nil
+	return string(out), nil
 }
 
 func repositoryOf(image string) string {

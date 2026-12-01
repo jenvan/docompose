@@ -39,6 +39,11 @@
 
 ### Changed
 
+- 审计日志表格去掉重复的“对象”列；证书页精简为 3 个 Tab（证书池/自动证书/操作记录），自动任务并入证书池；日志页改为下拉 service 过滤。
+- service tag 部署改为直接写回 compose.yaml；副本数写入 `deploy.replicas`，重启后保持；service 列表显示实际容器镜像和 compose 声明镜像。
+
+### Changed
+
 - 证书页精简为 3 个 Tab（证书池/自动证书/操作记录），自动任务并入证书池；应用日志改为与终端一致的下拉 service 过滤；系统二级菜单“系统设置”改名为“设置”；service 显示实际容器镜像和 compose 声明镜像。
 
 ### Changed

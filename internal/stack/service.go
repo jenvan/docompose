@@ -353,6 +353,21 @@ func (s *Service) ScaleService(ctx context.Context, id int64, service string, re
 	if replicas < 0 || replicas > 100 {
 		return nil, fmt.Errorf("%w: replicas must be between 0 and 100", ErrValidation)
 	}
+	raw, err := os.ReadFile(filepath.Join(st.Path, "compose.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	next, err := applyComposeReplicas(string(raw), service, replicas)
+	if err != nil {
+		return nil, err
+	}
+	env, _ := os.ReadFile(filepath.Join(st.Path, ".env"))
+	if err := writeFileAtomic(filepath.Join(st.Path, "compose.yaml"), []byte(next)); err != nil {
+		return nil, err
+	}
+	if _, err := s.snapshot(ctx, id, next, string(env), "scale"); err != nil {
+		return nil, err
+	}
 	scaleCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	if err := s.Engine.ScaleService(scaleCtx, compose.Spec{Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env"}, service, replicas); err != nil {
