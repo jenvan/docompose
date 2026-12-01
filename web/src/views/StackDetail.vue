@@ -640,9 +640,9 @@ watch(name, loadStack)
                 <button type="button" role="switch" :aria-checked="svc.state === 'running'" :title="svc.state === 'running' ? '停止 service' : '启动 service'" :disabled="!!serviceBusy" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="svc.state === 'running' ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="serviceAction(svc, svc.state === 'running' ? 'stop' : 'start')">
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="svc.state === 'running' ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
                 </button>
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, 'restart')">{{ serviceBusy === `${svc.name}:restart` ? '重启中...' : '重启' }}</button>
               </div>
               <div class="ml-auto flex items-center gap-1">
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, 'restart')">{{ serviceBusy === `${svc.name}:restart` ? '重启中...' : '重启' }}</button>
                 <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling || svc.replicas <= 0" @click="scaleService(svc, -1)">−</button>
                 <span class="min-w-5 text-center font-mono text-xs text-zinc-300">{{ svc.replicas }}</span>
                 <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling" @click="scaleService(svc, 1)">+</button>

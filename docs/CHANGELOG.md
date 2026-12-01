@@ -39,6 +39,11 @@
 
 ### Changed
 
+- 站点选项：负载均衡选项增加中文说明；IP allow/deny 与 headers 调整顺序；Forward Auth 增加解释；upstream textarea 高度对齐。
+- 应用 service 重启按钮移到运行 switch 后，副本 stepper 保持在标题行右侧。
+
+### Changed
+
 - 应用 service 标题行右侧合并副本 stepper，状态改中文并加入启停 switch/重启；tag 部署靠右放置。
 - 应用/站点列表操作统一为“编辑/删除”；站点域名为可点击文本，不再单独“打开”。
 - 自动证书页补回 API 拉取；扫描 Caddy 实际 `caddy/certificates` 路径。

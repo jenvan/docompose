@@ -304,15 +304,15 @@ watch(id, load)
         <h2 class="text-sm font-medium text-white">上游与访问控制</h2>
         <p class="mt-1 text-[10px] text-zinc-500">额外 upstream 每行一个；IP 支持单个地址或 CIDR。Basic Auth 密码留空表示保留原密码。</p>
         <div class="mt-4 grid gap-4 lg:grid-cols-2">
-          <label class="block"><span class="label">额外 upstream（每行一个）</span><textarea v-model="upstreamsText" class="input min-h-[80px] font-mono text-xs" placeholder="api:8080" /></label>
+          <label class="flex h-full flex-col"><span class="label">额外 upstream（每行一个）</span><textarea v-model="upstreamsText" class="input min-h-[80px] flex-1 font-mono text-xs" placeholder="api:8080" /></label>
           <div class="space-y-3">
-            <label class="block"><span class="label">负载均衡</span><select v-model="form.options.load_balance" class="input"><option value="round_robin">round_robin</option><option value="least_conn">least_conn</option><option value="random">random</option><option value="first">first</option><option value="ip_hash">ip_hash</option><option value="uri_hash">uri_hash</option></select></label>
-            <label class="block"><span class="label">Forward Auth URI（可空）</span><input v-model="form.options.forward_auth" class="input font-mono text-xs" placeholder="http://auth:9091" /></label>
+            <label class="block"><span class="label">负载均衡</span><select v-model="form.options.load_balance" class="input"><option value="round_robin">轮询 · round_robin</option><option value="least_conn">最少连接 · least_conn</option><option value="random">随机 · random</option><option value="first">首个可用 · first</option><option value="ip_hash">客户端 IP 哈希 · ip_hash</option><option value="uri_hash">URI 哈希 · uri_hash</option></select></label>
+            <label class="block"><span class="label">Forward Auth URI（可空）</span><input v-model="form.options.forward_auth" class="input font-mono text-xs" placeholder="http://auth:9091" /><span class="mt-1 block text-[10px] leading-4 text-zinc-500">认证子请求地址；2xx 放行，其他状态拒绝，通常填 Authelia/oauth2-proxy 的验证端点。</span></label>
           </div>
-          <label class="block"><span class="label">IP allow（逗号/换行分隔）</span><textarea v-model="ipAllowText" class="input min-h-[64px] font-mono text-xs" placeholder="10.0.0.0/8" /></label>
-          <label class="block"><span class="label">IP deny（逗号/换行分隔）</span><textarea v-model="ipDenyText" class="input min-h-[64px] font-mono text-xs" placeholder="192.0.2.0/24" /></label>
           <label class="block"><span class="label">请求 headers（每行 Key: Value）</span><textarea v-model="requestHeadersText" class="input min-h-[80px] font-mono text-xs" placeholder="X-Real-IP: {remote_host}" /></label>
           <label class="block"><span class="label">响应 headers（每行 Key: Value）</span><textarea v-model="responseHeadersText" class="input min-h-[80px] font-mono text-xs" placeholder="X-Content-Type-Options: nosniff" /></label>
+          <label class="block"><span class="label">IP allow（逗号/换行分隔）</span><textarea v-model="ipAllowText" class="input min-h-[64px] font-mono text-xs" placeholder="10.0.0.0/8" /></label>
+          <label class="block"><span class="label">IP deny（逗号/换行分隔）</span><textarea v-model="ipDenyText" class="input min-h-[64px] font-mono text-xs" placeholder="192.0.2.0/24" /></label>
         </div>
         <div class="mt-4 border-t border-edge pt-4">
           <div class="flex items-center justify-between"><h3 class="text-xs font-medium text-white">Basic Auth</h3><button type="button" class="text-xs text-accent" @click="addBasicUser">+ 添加用户</button></div>

@@ -416,7 +416,7 @@ onMounted(load)
     <section v-if="certTab === 'caddy'" class="card mb-6 overflow-hidden">
       <div class="flex items-center justify-between border-b border-edge px-4 py-3">
         <div><h2 class="text-sm font-medium text-white">自动证书</h2><p class="mt-1 text-xs text-zinc-500">由边缘代理自动申请和续期，只读。</p></div>
-        <span class="chip">{{ caddyCerts.length }}</span>
+        <div class="flex items-center gap-2"><span class="chip">{{ caddyCerts.length }}</span><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="load">刷新</button></div>
       </div>
       <p v-if="caddyError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ caddyError }}</p>
       <div v-else-if="!caddyCerts.length" class="px-4 py-10 text-center text-sm text-zinc-500">暂无自动证书</div>
