@@ -456,7 +456,7 @@ func (s *Service) Catalog(ctx context.Context, stackID int64) ([]ServiceView, er
 	views := make([]ServiceView, 0, len(infos))
 	index := map[string]*ServiceView{}
 	for _, info := range infos {
-		v := ServiceView{Name: info.Name, Image: info.Image, State: "not_deployed", Ports: info.Ports, Expose: info.Expose, Containers: []ContainerView{}}
+		v := ServiceView{Name: info.Name, Image: info.Image, DeclaredImage: info.Image, State: "not_deployed", Ports: info.Ports, Expose: info.Expose, Containers: []ContainerView{}}
 		views = append(views, v)
 		index[info.Name] = &views[len(views)-1]
 	}
@@ -479,7 +479,7 @@ func (s *Service) Catalog(ctx context.Context, stackID int64) ([]ServiceView, er
 				if c.Health != "" {
 					v.Health = c.Health
 				}
-				if v.Image == "" {
+				if c.Image != "" {
 					v.Image = c.Image
 				}
 				for _, p := range c.Publishers {

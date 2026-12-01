@@ -39,6 +39,10 @@
 
 ### Changed
 
+- 证书页精简为 3 个 Tab（证书池/自动证书/操作记录），自动任务并入证书池；应用日志改为与终端一致的下拉 service 过滤；系统二级菜单“系统设置”改名为“设置”；service 显示实际容器镜像和 compose 声明镜像。
+
+### Changed
+
 - API 统一为 B 方案：成功 `{data,error:null}`、失败 `{data:null,error:{code,message,details}}`；`X-Request-ID` 仅响应头，成功、失败、204、SSE/WS 握手均返回。
 - 新增 OpenAPI 3.1（`/api/v1/openapi.json`）和 Swagger UI（`/api/docs`）。
 - 应用顶部操作栏改为部署/启动/停止/删除；应用设置与文件保存分离。

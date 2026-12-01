@@ -632,6 +632,7 @@ watch(name, loadStack)
                   <span class="chip">{{ svc.replicas }} replicas</span>
                 </div>
                 <p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ svc.image || '未设置 image' }}</p>
+                <p v-if="svc.declared_image && svc.declared_image !== svc.image" class="mt-0.5 truncate font-mono text-[10px] text-zinc-600">compose 声明：{{ svc.declared_image }}</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                   <span v-for="p in svc.ports" :key="`${p.published}-${p.target}-${p.protocol}`" class="chip font-mono">{{ p.published ? `${p.published}→${p.target}` : p.target }}/{{ p.protocol }}</span>
                   <span v-for="c in svc.containers" :key="c.id" class="chip font-mono text-zinc-500">{{ c.name }}</span>

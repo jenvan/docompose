@@ -226,7 +226,7 @@ onMounted(load)
   <div>
     <div class="mb-7">
       <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Settings</p>
-      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">系统设置</h1>
+      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">设置</h1>
       <p class="mt-1 text-sm text-zinc-500">实例、入口与运行路径。</p>
     </div>
 

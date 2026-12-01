@@ -45,8 +45,10 @@ onUnmounted(() => source?.close())
         <span class="chip" :class="status === 'live' ? 'border-emerald-900/60 text-emerald-300' : 'border-amber-900/60 text-amber-300'">{{ status }}</span>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :class="active === '' ? '!text-white' : ''" @click="active = ''">全部</button>
-        <button v-for="s in props.services || []" :key="s" class="btn-ghost !px-2.5 !py-1.5 text-xs" :class="active === s ? '!text-white' : ''" @click="active = s">{{ s }}</button>
+        <select v-model="active" class="input !w-40 !py-1.5 font-mono text-xs">
+          <option value="">全部 service</option>
+          <option v-for="s in props.services || []" :key="s" :value="s">{{ s }}</option>
+        </select>
         <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="paused = !paused">{{ paused ? '继续' : '暂停' }}</button>
         <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="clear">清屏</button>
         <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="connect">重连</button>
