@@ -47,15 +47,14 @@ type Detail struct {
 }
 
 type ServiceView struct {
-	Name          string                `json:"name"`
-	Image         string                `json:"image"`
-	DeclaredImage string                `json:"declared_image,omitempty"`
-	State         string                `json:"state"`
-	Health        string                `json:"health,omitempty"`
-	Replicas      int                   `json:"replicas"`
-	Ports         []compose.ServicePort `json:"ports"`
-	Expose        []int                 `json:"expose,omitempty"`
-	Containers    []ContainerView       `json:"containers"`
+	Name       string                `json:"name"`
+	Image      string                `json:"image"`
+	State      string                `json:"state"`
+	Health     string                `json:"health,omitempty"`
+	Replicas   int                   `json:"replicas"`
+	Ports      []compose.ServicePort `json:"ports"`
+	Expose     []int                 `json:"expose,omitempty"`
+	Containers []ContainerView       `json:"containers"`
 }
 
 type ContainerView struct {

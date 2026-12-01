@@ -289,7 +289,7 @@ onMounted(load)
       <div>
         <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Certificates</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">证书</h1>
-        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理证书与自动续期；Caddy 自动申请的证书不在此列表。私钥需 TOTP 验证后导出加密 ZIP。</p>
+        <p class="mt-1 max-w-2xl text-sm text-zinc-500">管理证书与自动续期；自动申请的证书在独立区域展示。私钥需 TOTP 验证后导出加密 ZIP。</p>
       </div>
     </div>
 
@@ -407,10 +407,10 @@ onMounted(load)
 
     <section v-if="certTab === 'caddy'" class="card mb-6 overflow-hidden">
       <div class="flex items-center justify-between border-b border-edge px-4 py-3">
-        <div><h2 class="text-sm font-medium text-white">自动证书</h2><p class="mt-1 text-[10px] text-zinc-600">由边缘代理自动申请和续期，只读。</p></div>
+        <div><h2 class="text-sm font-medium text-white">自动证书</h2><p class="mt-1 text-xs text-zinc-500">由边缘代理自动申请和续期，只读。</p></div>
         <span class="chip">{{ caddyCerts.length }}</span>
       </div>
-      <div v-if="!caddyCerts.length" class="px-4 py-6 text-center text-xs text-zinc-600">暂无自动证书</div>
+      <div v-if="!caddyCerts.length" class="px-4 py-10 text-center text-sm text-zinc-500">暂无自动证书</div>
       <div v-else class="divide-y divide-edge">
         <div v-for="(c, idx) in caddyCerts" :key="idx" class="flex flex-wrap items-center gap-3 px-4 py-3">
           <div class="min-w-0 flex-1">
@@ -423,8 +423,8 @@ onMounted(load)
     </section>
 
     <section v-if="certTab === 'activity'" class="card overflow-hidden">
-      <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">证书操作记录</h2><p class="mt-1 text-[10px] text-zinc-600">来自审计日志；包含上传、轮换、删除、改名和私钥导出。</p></div>
-      <div v-if="!auditLogs.length" class="px-4 py-10 text-center text-sm text-zinc-600">暂无证书操作记录</div>
+      <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">证书操作记录</h2><p class="mt-1 text-xs text-zinc-500">来自审计日志；包含上传、轮换、删除、改名和私钥导出。</p></div>
+      <div v-if="!auditLogs.length" class="px-4 py-10 text-center text-sm text-zinc-500">暂无证书操作记录</div>
       <div v-else class="divide-y divide-edge">
         <div v-for="a in auditLogs" :key="a.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
           <div><span class="font-mono text-zinc-300">{{ a.action }}</span><p class="mt-1 text-[10px] text-zinc-500">{{ a.actor }} · {{ formatDate(a.created_at) }}</p></div>
@@ -435,12 +435,12 @@ onMounted(load)
 
     <section v-if="certTab === 'pool'" class="card overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
-        <div><h2 class="text-sm font-medium text-white">证书池</h2><p class="mt-1 text-xs text-zinc-500">手动上传 + 自动 lego 签发；Caddy 自动申请的证书不在此列表。</p></div>
+        <div><h2 class="text-sm font-medium text-white">证书池</h2><p class="mt-1 text-xs text-zinc-500">手动上传 + 自动 lego 签发；自动申请的证书在独立区域展示。</p></div>
         <div class="flex items-center gap-2"><span class="chip">{{ visibleCerts.length }}</span><button class="btn-primary !px-3 !py-1.5 text-xs" @click="openCreate">上传证书</button></div>
       </div>
       <div v-if="!visibleCerts.length" class="px-4 py-14 text-center">
-        <p class="text-sm text-zinc-400">还没有证书</p>
-        <p class="mt-1 text-xs text-zinc-600">上传外部证书，或创建自动 lego 任务；Caddy 自动申请的证书不在此列表。</p>
+        <p class="text-sm text-zinc-500">还没有证书</p>
+        <p class="mt-1 text-xs text-zinc-500">上传外部证书，或创建自动 lego 任务；自动申请的证书在独立区域展示。</p>
         <button class="btn-primary mt-5" @click="openCreate">上传证书</button>
       </div>
       <div v-else class="divide-y divide-edge">
@@ -460,3 +460,8 @@ onMounted(load)
     </section>
   </div>
 </template>
+
+<style scoped>
+.tab { @apply border-b-2 border-transparent px-3 py-2 text-sm text-zinc-500 hover:text-zinc-200; }
+.tab.active { @apply border-accent text-white; }
+</style>

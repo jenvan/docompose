@@ -184,7 +184,6 @@ export type Deployment = {
 export type StackService = {
   name: string
   image: string
-  declared_image?: string
   state: string
   health?: string
   replicas: number
