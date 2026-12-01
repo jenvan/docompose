@@ -94,6 +94,17 @@ function openDomain(s: Site, domain: string) {
   if (host) window.open(`https://${host}`, '_blank', 'noopener,noreferrer')
 }
 
+async function removeSite(s: Site) {
+  if (!window.confirm(`删除站点「${s.name}」？Caddy 配置会同步更新。`)) return
+  error.value = ''
+  try {
+    await api.del(`/sites/${s.id}`)
+    await refreshSites()
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
 async function create() {
   if (form.upstream_type === 'service' && (!form.stack_id || !form.service_name || !form.service_port)) {
     error.value = '请选择应用、服务名称和端口'
@@ -213,6 +224,7 @@ function statusClass(s: Site) {
                   <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="s.enabled ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
                 </button>
                 <router-link :to="`/sites/${s.id}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
+                <button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="removeSite(s)">删除</button>
               </div>
             </div>
           </div>

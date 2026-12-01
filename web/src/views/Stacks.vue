@@ -202,7 +202,7 @@ function statusClass(s: string) {
               <button type="button" role="switch" :aria-checked="isRunning(s)" :title="isRunning(s) ? '停止应用' : '启动应用'" :disabled="lifecycleBusy !== null" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="isRunning(s) ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="toggleStack(s)">
                 <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="isRunning(s) ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
               </button>
-              <router-link :to="`/stacks/${s.name}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">打开</router-link>
+              <router-link :to="`/stacks/${s.name}`" class="btn-ghost !px-2.5 !py-1.5 text-xs">编辑</router-link>
               <button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="remove(s)">删除</button>
             </div>
           </div>

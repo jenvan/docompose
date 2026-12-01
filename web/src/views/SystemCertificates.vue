@@ -4,6 +4,7 @@ import { api, formatDate, getCSRF, relativeDays, type Certificate, type Certific
 
 const certs = ref<Certificate[]>([])
 const caddyCerts = ref<{ domains: string[]; issuer: string; not_before: string; not_after: string; status: string; path: string }[]>([])
+const caddyError = ref('')
 const error = ref('')
 const saving = ref(false)
 const showForm = ref(false)
@@ -50,6 +51,13 @@ async function load() {
     jobs.value = jobsResp.jobs || []
   } catch (err) {
     error.value = (err as Error).message
+  }
+  caddyError.value = ''
+  try {
+    caddyCerts.value = (await api.get<{ certificates: any[] }>('/system/caddy/certificates')).certificates || []
+  } catch (err) {
+    caddyCerts.value = []
+    caddyError.value = (err as Error).message
   }
 }
 
@@ -410,7 +418,8 @@ onMounted(load)
         <div><h2 class="text-sm font-medium text-white">自动证书</h2><p class="mt-1 text-xs text-zinc-500">由边缘代理自动申请和续期，只读。</p></div>
         <span class="chip">{{ caddyCerts.length }}</span>
       </div>
-      <div v-if="!caddyCerts.length" class="px-4 py-10 text-center text-sm text-zinc-500">暂无自动证书</div>
+      <p v-if="caddyError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ caddyError }}</p>
+      <div v-else-if="!caddyCerts.length" class="px-4 py-10 text-center text-sm text-zinc-500">暂无自动证书</div>
       <div v-else class="divide-y divide-edge">
         <div v-for="(c, idx) in caddyCerts" :key="idx" class="flex flex-wrap items-center gap-3 px-4 py-3">
           <div class="min-w-0 flex-1">

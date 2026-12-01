@@ -68,6 +68,15 @@ type DiffLine = {
   text: string
 }
 
+function serviceStateLabel(state: string) {
+  if (state === 'running') return '运行中'
+  if (state === 'stopped') return '已停止'
+  if (state === 'not_deployed') return '未部署'
+  if (state === 'unhealthy') return '不健康'
+  if (state === 'exited') return '已退出'
+  return state
+}
+
 function parseUnifiedDiff(raw: string): DiffLine[] {
   if (!raw.trim()) return []
   const lines = raw.split('\n')
@@ -623,31 +632,30 @@ watch(name, loadStack)
         <div v-if="!services.length" class="px-4 py-10 text-center text-sm text-zinc-600">compose.yaml 中没有 service</div>
         <div v-else class="divide-y divide-edge">
           <div v-for="svc in services" :key="svc.name" class="px-4 py-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-mono text-sm text-white">{{ svc.name }}</span>
-                  <span class="chip" :class="svc.state === 'running' ? 'border-emerald-900/60 text-emerald-300' : svc.state === 'unhealthy' ? 'border-red-900/60 text-red-300' : 'border-zinc-700 text-zinc-400'">{{ svc.state }}</span>
-                  <span v-if="svc.health" class="chip">{{ svc.health }}</span>
-                  <span class="chip">{{ svc.replicas }} replicas</span>
-                </div>
-                <p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ svc.image || '未设置 image' }}</p>
-                <div class="mt-2 flex flex-wrap gap-1.5">
-                  <span v-for="p in svc.ports" :key="`${p.published}-${p.target}-${p.protocol}`" class="chip font-mono">{{ p.published ? `${p.published}→${p.target}` : p.target }}/{{ p.protocol }}</span>
-                  <span v-for="c in svc.containers" :key="c.id" class="chip font-mono text-zinc-500">{{ c.name }}</span>
-                </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="font-mono text-sm text-white">{{ svc.name }}</span>
+                <span class="chip" :class="svc.state === 'running' ? 'border-emerald-900/60 text-emerald-300' : svc.state === 'unhealthy' ? 'border-red-900/60 text-red-300' : 'border-zinc-700 text-zinc-400'">{{ serviceStateLabel(svc.state) }}</span>
+                <span v-if="svc.health" class="chip">{{ svc.health }}</span>
+                <button type="button" role="switch" :aria-checked="svc.state === 'running'" :title="svc.state === 'running' ? '停止 service' : '启动 service'" :disabled="!!serviceBusy" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50" :class="svc.state === 'running' ? 'bg-emerald-500/80' : 'bg-zinc-700'" @click="serviceAction(svc, svc.state === 'running' ? 'stop' : 'start')">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="svc.state === 'running' ? 'translate-x-[1.1rem]' : 'translate-x-0.5'" />
+                </button>
               </div>
-            </div>
-            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-edge/60 pt-3">
-              <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入 tag 部署，如 v1.2.3" autocomplete="off" />
-              <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署' }}</button>
-              <div class="ml-auto flex flex-wrap items-center gap-1">
+              <div class="ml-auto flex items-center gap-1">
                 <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, 'restart')">{{ serviceBusy === `${svc.name}:restart` ? '重启中...' : '重启' }}</button>
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, svc.state === 'running' ? 'stop' : 'start')">{{ svc.state === 'running' ? '停止' : '启动' }}</button>
                 <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling || svc.replicas <= 0" @click="scaleService(svc, -1)">−</button>
-                <span class="min-w-5 text-center font-mono text-[10px] text-zinc-400">{{ svc.replicas }}</span>
+                <span class="min-w-5 text-center font-mono text-xs text-zinc-300">{{ svc.replicas }}</span>
                 <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling" @click="scaleService(svc, 1)">+</button>
               </div>
+            </div>
+            <p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ svc.image || '未设置 image' }}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <span v-for="p in svc.ports" :key="`${p.published}-${p.target}-${p.protocol}`" class="chip font-mono">{{ p.published ? `${p.published}→${p.target}` : p.target }}/{{ p.protocol }}</span>
+              <span v-for="c in svc.containers" :key="c.id" class="chip font-mono text-zinc-500">{{ c.name }}</span>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-edge/60 pt-3">
+              <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入 tag 部署，如 v1.2.3" autocomplete="off" />
+              <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署' }}</button>
             </div>
           </div>
         </div>
