@@ -183,6 +183,7 @@ func run() error {
 
 	go certSvc.ExpiryLoop(ctx, time.Hour)
 	go ensureCaddy(ctx, caddyManager, logger)
+	go reconcileCaddy(ctx, caddyManager, logger)
 
 	httpServer := &http.Server{
 		Addr:              cfg.HTTP.Addr,
@@ -312,6 +313,24 @@ func ensureCaddyNetworks(ctx context.Context, st *store.Store, engine *compose.D
 			return
 		case <-ticker.C:
 			attachAll()
+		}
+	}
+}
+
+func reconcileCaddy(ctx context.Context, manager *caddy.Manager, logger *slog.Logger) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			reconcileCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := manager.Reconcile(reconcileCtx)
+			cancel()
+			if err != nil {
+				logger.Warn("caddy config reconcile failed", "error", err)
+			}
 		}
 	}
 }

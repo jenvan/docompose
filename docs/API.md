@@ -318,6 +318,15 @@ curl -fsS "$BASE/stacks/1/deployments/9/diff" -H "Authorization: Bearer $TOKEN"
 
 普通部署比较“上一个成功部署的 revision”与“本次部署的 revision”；回滚比较“回滚前 `pre_*` 快照”与“回滚目标 revision”。这样回滚记录会显示回滚前后差异，而不是拿回滚后的文件和当前文件比较。
 
+### 3.8 service 级操作
+
+```bash
+curl -fsS -X POST "$BASE/stacks/1/services/web/restart" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -fsS -X POST "$BASE/stacks/1/services/web/stop" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -fsS -X POST "$BASE/stacks/1/services/web/scale" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"replicas":2}'
+```
+
 ### 3.9 备份与证书私钥
 
 ```bash

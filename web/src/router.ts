@@ -13,6 +13,7 @@ const routes = [
   { path: '/system/alerts', component: () => import('./views/SystemAlerts.vue'), meta: { layout: 'shell' } },
   { path: '/system/certificates', component: () => import('./views/SystemCertificates.vue'), meta: { layout: 'shell' } },
   { path: '/system/backup', component: () => import('./views/SystemBackup.vue'), meta: { layout: 'shell' } },
+  { path: '/system/audit', component: () => import('./views/SystemAudit.vue'), meta: { layout: 'shell' } },
   { path: '/system/settings', component: () => import('./views/SystemSettings.vue'), meta: { layout: 'shell' } },
   { path: '/:pathMatch(.*)*', component: () => import('./views/NotFound.vue'), meta: { layout: 'shell' } },
 ]

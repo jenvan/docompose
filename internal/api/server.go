@@ -115,6 +115,8 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("POST /api/v1/stacks/{id}/deploy", s.handleDeployStack)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/down", s.handleDownStack)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/start", s.handleStartStack)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/services/{service}/{action}", s.handleServiceAction)
+	protected.HandleFunc("POST /api/v1/stacks/{id}/services/{service}/scale", s.handleScaleService)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/stop", s.handleStopStack)
 	protected.HandleFunc("POST /api/v1/stacks/{id}/rollback", s.handleRollbackStack)
 	protected.HandleFunc("GET /api/v1/stacks/{id}/files", s.handleStackFiles)
@@ -132,6 +134,8 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("PUT /api/v1/alerts", s.handleUpdateAlerts)
 	protected.HandleFunc("POST /api/v1/alerts/test", s.handleTestAlert)
 	protected.HandleFunc("GET /api/v1/system", s.handleSystem)
+	protected.HandleFunc("GET /api/v1/audit", s.handleListAudit)
+	protected.HandleFunc("GET /api/v1/system/caddy/certificates", s.handleCaddyCertificates)
 	protected.HandleFunc("GET /api/v1/openapi.json", s.handleOpenAPI)
 	protected.HandleFunc("POST /api/v1/system/backup/export", s.handleExportBackup)
 	protected.HandleFunc("GET /api/v1/system/caddy/config", s.handleCaddyConfig)
@@ -169,8 +173,34 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "csrf", "invalid csrf token")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+			return
+		}
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+		result := "success"
+		if sw.status >= 400 {
+			result = "failure"
+		}
+		s.audit(r, user.Username, user.ViaToken, r.Method+" "+r.URL.Path, r.URL.Path, result, map[string]any{"status": sw.status})
 	})
+}
+
+func (s *Server) audit(r *http.Request, actor string, viaToken bool, action, target, result string, details map[string]any) {
+	b, _ := json.Marshal(details)
+	_ = s.Store.AddAudit(r.Context(), actor, viaToken, action, target, result, apiClientIP(r), requestIDFrom(r.Context()), string(b))
+}
+
+func apiClientIP(r *http.Request) string {
+	if x := r.Header.Get("X-Forwarded-For"); x != "" {
+		return strings.TrimSpace(strings.Split(x, ",")[0])
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 func (s *Server) allowRequest(r *http.Request) bool {
@@ -278,6 +308,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.Auth.LoginWithTOTP(w, r, strings.TrimSpace(in.Username), in.Password, in.TOTPCode)
 	if err != nil {
+		s.audit(r, strings.TrimSpace(in.Username), false, "login", "auth", "failure", map[string]any{"code": "invalid_credentials"})
 		switch {
 		case errors.Is(err, auth.ErrRateLimited):
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts, try again later")
@@ -290,6 +321,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.audit(r, user.Username, user.ViaToken, "login", "auth", "success", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"user": user, "csrf_token": user.CSRF})
 }
 

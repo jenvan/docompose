@@ -736,3 +736,44 @@ func writeStackError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusInternalServerError, "stack_failed", err.Error())
 	}
 }
+
+func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return
+	}
+	service := r.PathValue("service")
+	action := r.PathValue("action")
+	detail, err := s.Stacks.ServiceAction(r.Context(), id, service, action)
+	if err != nil {
+		writeStackError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stack": stackView{Stack: detail.Stack}})
+}
+
+func (s *Server) handleScaleService(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return
+	}
+	service := r.PathValue("service")
+	var in struct {
+		Replicas int `json:"replicas"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	detail, err := s.Stacks.ScaleService(r.Context(), id, service, in.Replicas)
+	if err != nil {
+		writeStackError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stack": stackView{Stack: detail.Stack}})
+}

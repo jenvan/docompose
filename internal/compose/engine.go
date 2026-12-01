@@ -13,6 +13,7 @@ import (
 	cliflags "github.com/docker/cli/cli/flags"
 	"github.com/docker/compose/v5/pkg/api"
 	composeapi "github.com/docker/compose/v5/pkg/compose"
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
@@ -39,6 +40,8 @@ type Engine interface {
 	Start(ctx context.Context, name string) error
 	Stop(ctx context.Context, name string) error
 	Ps(ctx context.Context, name string) ([]api.ContainerSummary, error)
+	ServiceAction(ctx context.Context, project, service, action string) error
+	ScaleService(ctx context.Context, spec Spec, service string, replicas int) error
 }
 
 type DockerEngine struct {
@@ -165,6 +168,64 @@ func (e *DockerEngine) Stop(ctx context.Context, name string) error {
 		return fmt.Errorf("compose stop: %w", err)
 	}
 	return nil
+}
+
+func (e *DockerEngine) ServiceAction(ctx context.Context, project, service, action string) error {
+	list, err := e.docker.ContainerList(ctx, container.ListOptions{All: true, Filters: filters.NewArgs(
+		filters.Arg("label", "com.docker.compose.project="+project),
+		filters.Arg("label", "com.docker.compose.service="+service),
+	)})
+	if err != nil {
+		return fmt.Errorf("list service containers: %w", err)
+	}
+	if len(list) == 0 {
+		return fmt.Errorf("service %s has no containers", service)
+	}
+	for _, c := range list {
+		switch action {
+		case "restart":
+			err = e.docker.ContainerRestart(ctx, c.ID, container.StopOptions{Timeout: intPtr(10)})
+		case "start":
+			err = e.docker.ContainerStart(ctx, c.ID, container.StartOptions{})
+		case "stop":
+			err = e.docker.ContainerStop(ctx, c.ID, container.StopOptions{Timeout: intPtr(10)})
+		default:
+			return fmt.Errorf("unknown service action %s", action)
+		}
+		if err != nil {
+			return fmt.Errorf("%s service %s: %w", action, service, err)
+		}
+	}
+	return nil
+}
+
+func intPtr(v int) *int { return &v }
+
+func (e *DockerEngine) ScaleService(ctx context.Context, spec Spec, service string, replicas int) error {
+	if replicas < 0 || replicas > 100 {
+		return errors.New("replicas must be between 0 and 100")
+	}
+	opts, err := e.load(ctx, spec)
+	if err != nil {
+		return err
+	}
+	project, err := e.compose.LoadProject(ctx, *opts)
+	if err != nil {
+		return fmt.Errorf("load compose project: %w", err)
+	}
+	svc, ok := project.Services[service]
+	if !ok {
+		return fmt.Errorf("service %s not found", service)
+	}
+	svc.Scale = &replicas
+	project.Services[service] = svc
+	if err := e.compose.Up(ctx, project, api.UpOptions{
+		Create: api.CreateOptions{Services: []string{service}},
+		Start:  api.StartOptions{Services: []string{service}, Wait: true, WaitTimeout: 60 * time.Second},
+	}); err != nil {
+		return fmt.Errorf("scale service: %w", err)
+	}
+	return e.attachCaddy(ctx, spec.Name)
 }
 
 func (e *DockerEngine) Ps(ctx context.Context, name string) ([]api.ContainerSummary, error) {

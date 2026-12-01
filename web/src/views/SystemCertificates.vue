@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { api, formatDate, getCSRF, relativeDays, type Certificate, type CertificateJob, type DNSCredentials } from '../lib/api'
 
 const certs = ref<Certificate[]>([])
+const caddyCerts = ref<{ domains: string[]; issuer: string; not_before: string; not_after: string; status: string; path: string }[]>([])
 const error = ref('')
 const saving = ref(false)
 const showForm = ref(false)
@@ -395,6 +396,23 @@ onMounted(load)
         <div class="mt-2 flex items-center justify-between gap-2"><p class="text-[10px] text-zinc-500">私钥不会在页面显示。</p><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="privateBusy || !totpEnabled" @click="exportPrivate(viewTarget)">{{ privateBusy ? '生成中...' : '导出加密 ZIP' }}</button></div>
         <p v-if="privateError" class="mt-2 text-xs text-red-300">{{ privateError }}</p>
         <p v-if="privateNotice" class="mt-2 text-xs text-emerald-300">{{ privateNotice }}</p>
+      </div>
+    </section>
+
+    <section class="card mb-6 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-edge px-4 py-3">
+        <div><h2 class="text-sm font-medium text-white">Caddy 自动证书</h2><p class="mt-1 text-[10px] text-zinc-600">Caddy 自行申请和续期的证书，只读。</p></div>
+        <span class="chip">{{ caddyCerts.length }}</span>
+      </div>
+      <div v-if="!caddyCerts.length" class="px-4 py-6 text-center text-xs text-zinc-600">暂无 Caddy 自动证书</div>
+      <div v-else class="divide-y divide-edge">
+        <div v-for="(c, idx) in caddyCerts" :key="idx" class="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap gap-1.5"><span v-for="d in c.domains" :key="d" class="chip font-mono">{{ d }}</span></div>
+            <p class="mt-1 truncate text-[10px] text-zinc-500">{{ c.issuer }} · {{ c.path }}</p>
+          </div>
+          <div class="text-right text-[10px]"><p :class="c.status === 'expired' ? 'text-red-300' : c.status === 'expiring' ? 'text-amber-300' : 'text-emerald-300'">{{ c.status }}</p><p class="text-zinc-500">{{ formatDate(c.not_after) }}</p></div>
+        </div>
       </div>
     </section>
 

@@ -270,7 +270,21 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
 	if err := s.ensureColumn("admin_users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`); err != nil {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  actor TEXT NOT NULL DEFAULT '',
+  via_token INTEGER NOT NULL DEFAULT 0,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  result TEXT NOT NULL DEFAULT 'success',
+  ip TEXT NOT NULL DEFAULT '',
+  request_id TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(id DESC);
+
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`UPDATE api_tokens SET paused_at = revoked_at WHERE paused_at IS NULL AND revoked_at IS NOT NULL`); err != nil {

@@ -34,6 +34,12 @@ func (f *fakeEngine) Stop(ctx context.Context, name string) error               
 func (f *fakeEngine) Ps(ctx context.Context, name string) ([]api.ContainerSummary, error) {
 	return nil, nil
 }
+func (f *fakeEngine) ServiceAction(ctx context.Context, project, service, action string) error {
+	return nil
+}
+func (f *fakeEngine) ScaleService(ctx context.Context, spec compose.Spec, service string, replicas int) error {
+	return nil
+}
 
 func TestDeployRecordsSuccessAndFailure(t *testing.T) {
 	svc, st := newStackService(t)

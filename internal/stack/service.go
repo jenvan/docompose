@@ -297,3 +297,63 @@ func MaskEnv(env string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+func (s *Service) ServiceAction(ctx context.Context, id int64, service, action string) (*Detail, error) {
+	st, err := s.Store.GetStack(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	services, err := compose.Catalog(filepath.Join(st.Path, "compose.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	for _, svc := range services {
+		if svc.Name == service {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: service not found", ErrValidation)
+	}
+	if action != "restart" && action != "start" && action != "stop" {
+		return nil, fmt.Errorf("%w: invalid service action", ErrValidation)
+	}
+	actionCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if err := s.Engine.ServiceAction(actionCtx, st.Name, service, action); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) ScaleService(ctx context.Context, id int64, service string, replicas int) (*Detail, error) {
+	st, err := s.Store.GetStack(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	services, err := compose.Catalog(filepath.Join(st.Path, "compose.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	for _, svc := range services {
+		if svc.Name == service {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: service not found", ErrValidation)
+	}
+	if replicas < 0 || replicas > 100 {
+		return nil, fmt.Errorf("%w: replicas must be between 0 and 100", ErrValidation)
+	}
+	scaleCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	if err := s.Engine.ScaleService(scaleCtx, compose.Spec{Name: st.Name, Dir: st.Path, ComposeFile: st.Path + "/compose.yaml", EnvFile: st.Path + "/.env"}, service, replicas); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, id)
+}

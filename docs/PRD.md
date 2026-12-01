@@ -232,7 +232,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 - **上传**：系统 > 证书上传 PEM cert + key；解析 SAN、签发者、有效期；校验 cert/key 匹配、未过期、非加密私钥；拒绝同名/完全重复 SAN。
 - **存储**：`caddy/certs/<id>/<version>/cert.pem` + `key.pem`；支持完整链（leaf 在前）；文件 `0600`、目录 `0700`；Docompose 可写，Caddy 只读；API/UI 不直接回显私钥；私钥需当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP；上传前提示“会覆盖匹配域名的自动证书”。
 - **Caddy 加载**：全量配置写入 `tls.certificates.load_files`；手动证书覆盖的域名默认不再自动签发/续期（不设置 `auto_https ignore_loaded_certs`）；删除证书后恢复自动 HTTPS，需二次确认提示。
-- **界面与提醒**：证书列表显示名称、SAN、签发者、到期时间、覆盖站点数、来源；30 天内黄色、7 天内/已过期红色；Dashboard“需要关注”展示；剩余 30/7/1 天和已过期时发送 `certificate.expiring` Webhook；轮换后重置提醒阈值。证书页只保留“查看”，查看公钥；私钥通过 TOTP + 当前密码 + ZIP 口令导出。
+- **界面与提醒**：证书列表显示名称、SAN、签发者、到期时间、覆盖站点数、来源；30 天内黄色、7 天内/已过期红色；Dashboard“需要关注”展示；剩余 30/7/1 天和已过期时发送 `certificate.expiring` Webhook；轮换后重置提醒阈值。证书页只保留“查看”，查看公钥；私钥通过 TOTP + 当前密码 + ZIP 口令导出。证书页独立展示 Caddy 自动证书（只读）。
 - **API**：`POST/PUT/DELETE/GET /api/v1/certificates`；仅 admin 会话或 admin Token；外部系统用 admin Token；不做细粒度 scope；重复指纹幂等，轮换按 id。
 - **轮换**：新版本目录原子写入 → 更新 DB → 重推 Caddy；推送失败保留旧版本和旧配置，清理新文件；成功后保留上一版本用于回滚。
 

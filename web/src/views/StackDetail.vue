@@ -38,6 +38,8 @@ const fileLoading = ref(false)
 const fileSaving = ref(false)
 const fileError = ref('')
 const composeMode = ref<'form' | 'source'>('source')
+const envMode = ref<'table' | 'source'>('source')
+const envRows = ref<{ key: string; value: string }[]>([])
 const formServices = ref<FormService[]>([])
 const formError = ref('')
 const autoRollback = ref(true)
@@ -112,6 +114,8 @@ function diffStats(lines: DiffLine[]) {
 }
 const tagInputs = reactive<Record<string, string>>({})
 const tagDeploying = ref('')
+const serviceBusy = ref('')
+const scaling = ref('')
 
 const name = computed(() => String(route.params.name || ''))
 const stack = computed(() => stackByName(name.value) || detail.value || undefined)
@@ -194,6 +198,37 @@ function parseFormFromCompose(content: string): FormService[] {
   })
 }
 
+function parseEnvRows(content: string) {
+  const rows: { key: string; value: string }[] = []
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const i = line.indexOf('=')
+    if (i < 0) rows.push({ key: trimmed, value: '' })
+    else rows.push({ key: line.slice(0, i).trim(), value: line.slice(i + 1) })
+  }
+  return rows
+}
+
+function buildEnvFromRows() {
+  return envRows.value.filter((r) => r.key.trim()).map((r) => `${r.key.trim()}=${r.value}`).join('\n') + '\n'
+}
+
+function switchEnvMode(mode: 'table' | 'source') {
+  if (mode === envMode.value) return
+  if (mode === 'table') {
+    envRows.value = parseEnvRows(fileContent.value)
+    envMode.value = 'table'
+  } else {
+    fileContent.value = buildEnvFromRows()
+    envMode.value = 'source'
+  }
+}
+
+function addEnvVar() {
+  envRows.value.push({ key: '', value: '' })
+}
+
 async function switchComposeMode(mode: 'form' | 'source') {
   formError.value = ''
   if (mode === composeMode.value) return
@@ -260,6 +295,7 @@ async function selectFile(name: string) {
   if (name === activeFile.value) return
   activeFile.value = name
   if (name !== 'compose.yaml') composeMode.value = 'source'
+  envMode.value = 'source'
   await loadFileContent(name)
 }
 
@@ -271,6 +307,10 @@ async function saveActiveFile() {
     let content = fileContent.value
     if (activeFile.value === 'compose.yaml' && composeMode.value === 'form') {
       content = buildComposeFromForm()
+      fileContent.value = content
+    }
+    if (activeFile.value === '.env' && envMode.value === 'table') {
+      content = buildEnvFromRows()
       fileContent.value = content
     }
     await api.put(`/stacks/${stack.value.id}/files/${encodeURIComponent(activeFile.value)}`, { content })
@@ -484,9 +524,36 @@ async function remove() {
   }
 }
 
-function openService(service: string, to: 'logs' | 'terminal') {
-  selectedService.value = service
-  tab.value = to
+async function serviceAction(svc: StackService, action: 'restart' | 'start' | 'stop') {
+  if (!stack.value) return
+  serviceBusy.value = `${svc.name}:${action}`
+  notice.value = ''
+  try {
+    await api.post(`/stacks/${stack.value.id}/services/${encodeURIComponent(svc.name)}/${action}`, {})
+    notice.value = `${svc.name} ${action === 'restart' ? '已重启' : action === 'start' ? '已启动' : '已停止'}`
+    await loadStack()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    serviceBusy.value = ''
+  }
+}
+
+async function scaleService(svc: StackService, delta: number) {
+  if (!stack.value) return
+  const next = Math.max(0, Math.min(100, (svc.replicas || 0) + delta))
+  if (next === svc.replicas) return
+  scaling.value = svc.name
+  notice.value = ''
+  try {
+    await api.post(`/stacks/${stack.value.id}/services/${encodeURIComponent(svc.name)}/scale`, { replicas: next })
+    notice.value = `${svc.name} 已调整为 ${next} 个副本`
+    await loadStack()
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    scaling.value = ''
+  }
 }
 
 onMounted(loadStack)
@@ -550,9 +617,12 @@ watch(name, loadStack)
             <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-edge/60 pt-3">
               <input v-model="tagInputs[svc.name]" class="input max-w-xs !py-1.5 font-mono text-xs" placeholder="输入 tag 部署，如 v1.2.3" autocomplete="off" />
               <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="tagDeploying !== ''" @click="deployServiceTag(svc)">{{ tagDeploying === svc.name ? '部署中...' : '部署' }}</button>
-              <div class="ml-auto flex gap-1">
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'logs')">日志</button>
-                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="openService(svc.name, 'terminal')">终端</button>
+              <div class="ml-auto flex flex-wrap items-center gap-1">
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, 'restart')">{{ serviceBusy === `${svc.name}:restart` ? '重启中...' : '重启' }}</button>
+                <button class="btn-ghost !px-2.5 !py-1.5 text-xs" :disabled="!!serviceBusy" @click="serviceAction(svc, svc.state === 'running' ? 'stop' : 'start')">{{ svc.state === 'running' ? '停止' : '启动' }}</button>
+                <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling || svc.replicas <= 0" @click="scaleService(svc, -1)">−</button>
+                <span class="min-w-5 text-center font-mono text-[10px] text-zinc-400">{{ svc.replicas }}</span>
+                <button class="btn-ghost !px-2 !py-1 text-xs" :disabled="!!scaling" @click="scaleService(svc, 1)">+</button>
               </div>
             </div>
           </div>
@@ -595,6 +665,10 @@ watch(name, loadStack)
               <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="composeMode === 'form' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchComposeMode('form')">表单</button>
               <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="composeMode === 'source' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchComposeMode('source')">源码</button>
             </div>
+            <div v-if="activeFile === '.env'" class="flex rounded-lg border border-edge p-0.5">
+              <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="envMode === 'table' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchEnvMode('table')">表格</button>
+              <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="envMode === 'source' ? 'bg-accent/15 text-accent' : 'text-zinc-500'" @click="switchEnvMode('source')">源码</button>
+            </div>
             <button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="fileSaving || fileLoading || !activeFile" @click="saveActiveFile">{{ fileSaving ? '保存中...' : '保存文件' }}</button>
           </div>
         </div>
@@ -626,6 +700,15 @@ watch(name, loadStack)
             </div>
           </div>
           <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" @click="addFormService">+ 添加 service</button>
+        </div>
+        <div v-else-if="activeFile === '.env' && envMode === 'table'" class="mt-3 space-y-2">
+          <p class="text-[10px] text-zinc-500">表格模式不保留注释；切换源码可保留注释。值只对 admin 显示。</p>
+          <div v-for="(row, idx) in envRows" :key="idx" class="flex items-center gap-2">
+            <input v-model="row.key" class="input !w-2/5 !py-1.5 font-mono text-xs" placeholder="KEY" />
+            <input v-model="row.value" class="input flex-1 !py-1.5 font-mono text-xs" placeholder="value" />
+            <button type="button" class="btn-ghost !px-2 !py-1 text-xs" @click="envRows.splice(idx, 1)">×</button>
+          </div>
+          <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" @click="addEnvVar">+ 添加变量</button>
         </div>
         <textarea v-else v-model="fileContent" class="input mt-3 min-h-[520px] font-mono text-xs leading-5" spellcheck="false" />
       </section>

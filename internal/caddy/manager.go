@@ -1,7 +1,9 @@
 package caddy
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"sync"
 
 	"docompose/internal/store"
@@ -86,6 +88,30 @@ func (m *Manager) Preview(ctx context.Context) ([]byte, error) {
 		paths[c.ID] = m.Builder.CertificatePath(c)
 	}
 	return m.Builder.Build(sites, certs, paths)
+}
+
+func (m *Manager) Reconcile(ctx context.Context) error {
+	expected, err := m.Preview(ctx)
+	if err != nil {
+		return err
+	}
+	current, err := m.Client.CurrentConfig(ctx)
+	if err != nil {
+		return err
+	}
+	var want, got any
+	if err := json.Unmarshal(expected, &want); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(current, &got); err != nil {
+		return err
+	}
+	wb, _ := json.Marshal(want)
+	gb, _ := json.Marshal(got)
+	if bytes.Equal(wb, gb) {
+		return nil
+	}
+	return m.Push(ctx)
 }
 
 func (m *Manager) Status(ctx context.Context) error {

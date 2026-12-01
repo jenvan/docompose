@@ -167,3 +167,16 @@ type DashboardCounts struct {
 	DeploymentsToday int `json:"deployments_today"`
 	DeploymentsFail  int `json:"deployments_failed_today"`
 }
+
+type AuditLog struct {
+	ID        int64     `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	Actor     string    `json:"actor"`
+	ViaToken  bool      `json:"via_token"`
+	Action    string    `json:"action"`
+	Target    string    `json:"target"`
+	Result    string    `json:"result"`
+	IP        string    `json:"ip"`
+	RequestID string    `json:"request_id"`
+	Details   string    `json:"details"`
+}
