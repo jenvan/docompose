@@ -125,6 +125,18 @@ const tagInputs = reactive<Record<string, string>>({})
 const tagDeploying = ref('')
 const serviceBusy = ref('')
 const scaling = ref('')
+type HookExecutor = { id: number; name: string; kind: string; enabled: boolean }
+type HookBinding = { id: number; executor_id: number; env_file: string; branch_filter: string; restart_services: string[]; enabled: boolean; webhook_url: string; secret?: string }
+type HookRun = { id: number; status: string; branch: string; commit: string; error: string; started_at: string }
+const hookExecutors = ref<HookExecutor[]>([])
+const hookBinding = ref<HookBinding | null>(null)
+const hookRuns = ref<HookRun[]>([])
+const hookAvailable = ref(false)
+const hookBusy = ref(false)
+const hookSecret = ref('')
+const hookError = ref('')
+const hookNotice = ref('')
+const hookForm = reactive({ executor_id: 0, env_file: '.hook.env', branch_filter: '', restart_services: [] as string[], enabled: true })
 
 const name = computed(() => String(route.params.name || ''))
 const stack = computed(() => stackByName(name.value) || detail.value || undefined)
@@ -152,6 +164,7 @@ async function loadStack() {
     }
     await Promise.all([loadRevisions(s.id), loadDeployments(s.id)])
     await loadFiles(s.id)
+    await loadHook(s.id)
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -580,6 +593,64 @@ async function scaleService(svc: StackService, delta: number) {
   }
 }
 
+async function loadHook(stackID: number) {
+  hookError.value = ''
+  try {
+    const [ex, b, runs] = await Promise.all([
+      api.get<{ executors: HookExecutor[] }>('/hook-executors'),
+      api.get<{ binding: HookBinding | null }>(`/stacks/${stackID}/hook`),
+      api.get<{ runs: HookRun[] }>(`/stacks/${stackID}/hook/runs`),
+    ])
+    hookExecutors.value = (ex.executors || []).filter((e) => e.enabled)
+    hookBinding.value = b.binding
+    hookRuns.value = runs.runs || []
+    hookAvailable.value = true
+    if (b.binding) Object.assign(hookForm, { executor_id: b.binding.executor_id, env_file: b.binding.env_file, branch_filter: b.binding.branch_filter, restart_services: b.binding.restart_services || [], enabled: b.binding.enabled })
+  } catch {
+    hookAvailable.value = false
+  }
+}
+
+async function saveHook() {
+  if (!stack.value) return
+  hookError.value = ''; hookNotice.value = ''; hookBusy.value = true
+  try {
+    const data = await api.put<{ binding: HookBinding }>(`/stacks/${stack.value.id}/hook`, hookForm)
+    hookBinding.value = data.binding
+    if (data.binding.secret) hookSecret.value = data.binding.secret
+    hookNotice.value = 'Webhook 配置已保存'
+    await loadHook(stack.value.id)
+    await loadFiles(stack.value.id)
+  } catch (err) { hookError.value = (err as Error).message } finally { hookBusy.value = false }
+}
+
+async function regenerateHook() {
+  if (!stack.value || !window.confirm('重新生成后旧 webhook 地址立即失效，继续？')) return
+  hookBusy.value = true; hookError.value = ''
+  try {
+    const data = await api.post<{ binding: HookBinding }>(`/stacks/${stack.value.id}/hook/regenerate`, {})
+    hookBinding.value = data.binding
+    hookSecret.value = data.binding.secret || ''
+    hookNotice.value = 'Webhook 地址和密钥已重新生成'
+  } catch (err) { hookError.value = (err as Error).message } finally { hookBusy.value = false }
+}
+
+function hookURL() {
+  return hookBinding.value?.webhook_url ? location.origin + hookBinding.value.webhook_url : ''
+}
+
+async function copyText(v: string) {
+  if (!v) return
+  try { await navigator.clipboard.writeText(v); hookNotice.value = '已复制' } catch { hookError.value = '复制失败，请手动选择' }
+}
+
+function editHookEnv() {
+  tab.value = 'orchestration'
+  activeFile.value = '.hook.env'
+  envMode.value = 'source'
+  loadFileContent('.hook.env').catch(() => {})
+}
+
 let deployPoll: number | undefined
 onMounted(() => {
   loadStack()
@@ -661,6 +732,36 @@ watch(name, loadStack)
       </section>
 
       <div class="space-y-4">
+        <section v-if="hookAvailable" class="card p-5">
+          <div class="flex items-start justify-between gap-2">
+            <div><h2 class="text-sm font-medium text-white">Webhook 部署</h2><p class="mt-1 text-[10px] text-zinc-500">执行器在系统中注册；应用只绑定执行器和重启范围。</p></div>
+            <router-link to="/system/executors" class="text-[10px] text-accent hover:underline">管理执行器</router-link>
+          </div>
+          <div class="mt-3 space-y-2">
+            <label class="block"><span class="label">执行器</span><select v-model.number="hookForm.executor_id" class="input"><option :value="0">选择执行器</option><option v-for="e in hookExecutors" :key="e.id" :value="e.id">{{ e.name }} · {{ e.kind }}</option></select></label>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="block"><span class="label">参数文件</span><input v-model="hookForm.env_file" class="input font-mono text-xs" placeholder=".hook.env" /></label>
+              <label class="block"><span class="label">允许分支（逗号分隔）</span><input v-model="hookForm.branch_filter" class="input font-mono text-xs" placeholder="main, release/*" /></label>
+            </div>
+            <div>
+              <span class="label">重启 service</span>
+              <div class="flex flex-wrap gap-2">
+                <label v-for="svc in serviceNames" :key="svc" class="flex items-center gap-1 text-xs text-zinc-300"><input v-model="hookForm.restart_services" type="checkbox" :value="svc" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> {{ svc }}</label>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-zinc-300"><input v-model="hookForm.enabled" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 启用 Webhook</label>
+            <div class="flex flex-wrap gap-2"><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="hookBusy || !hookForm.executor_id" @click="saveHook">{{ hookBusy ? '保存中...' : '保存 Webhook' }}</button><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="editHookEnv">编辑 {{ hookForm.env_file || '.hook.env' }}</button></div>
+            <p v-if="hookError" class="text-xs text-red-300">{{ hookError }}</p>
+            <p v-if="hookNotice" class="text-xs text-emerald-300">{{ hookNotice }}</p>
+            <div v-if="hookBinding" class="mt-3 space-y-2 border-t border-edge pt-3">
+              <label class="block"><span class="label">Webhook URL</span><div class="flex gap-1"><input :value="hookURL()" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copyText(hookURL())">复制</button></div></label>
+              <div v-if="hookSecret" class="rounded-lg border border-amber-900/60 bg-amber-950/20 p-2"><p class="text-[10px] text-amber-200">Secret 只显示一次，请立即保存：</p><div class="mt-1 flex gap-1"><input :value="hookSecret" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copyText(hookSecret)">复制</button></div></div>
+              <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500">HMAC-SHA256 · 5 分钟防重放</span><button class="btn-ghost !px-2 !py-1 text-xs" @click="regenerateHook">重新生成地址/密钥</button></div>
+              <div v-if="hookRuns.length" class="text-[10px] text-zinc-500">最近：{{ hookRuns[0].status }} · {{ hookRuns[0].branch || '—' }} · {{ hookRuns[0].commit?.slice(0, 8) || '—' }}</div>
+            </div>
+            <p v-if="!hookExecutors.length" class="text-[10px] text-amber-300">还没有启用的执行器，请先在系统 → 执行器中创建。</p>
+          </div>
+        </section>
         <section v-if="stack?.dirty" class="card border-amber-900/60 p-4">
           <div class="flex items-start justify-between gap-3">
             <div><h2 class="text-sm font-medium text-amber-200">有未部署修改</h2><p class="mt-1 text-xs text-amber-300/80">compose.yaml 或 .env 与最近成功部署不一致。</p></div>

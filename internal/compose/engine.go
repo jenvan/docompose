@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 )
 
 var ErrUnavailable = errors.New("compose engine unavailable")
@@ -42,6 +44,7 @@ type Engine interface {
 	Ps(ctx context.Context, name string) ([]api.ContainerSummary, error)
 	ServiceAction(ctx context.Context, project, service, action string) error
 	ScaleService(ctx context.Context, spec Spec, service string, replicas int) error
+	Exec(ctx context.Context, containerName, script string, env []string) (int, string, error)
 }
 
 type DockerEngine struct {
@@ -226,6 +229,28 @@ func (e *DockerEngine) ScaleService(ctx context.Context, spec Spec, service stri
 		return fmt.Errorf("scale service: %w", err)
 	}
 	return e.attachCaddy(ctx, spec.Name)
+}
+
+func (e *DockerEngine) Exec(ctx context.Context, containerName, script string, env []string) (int, string, error) {
+	create, err := e.docker.ContainerExecCreate(ctx, containerName, container.ExecOptions{Cmd: []string{"/bin/sh", "-lc", script}, Env: env, AttachStdout: true, AttachStderr: true, Tty: false})
+	if err != nil {
+		return -1, "", fmt.Errorf("exec create: %w", err)
+	}
+	resp, err := e.docker.ContainerExecAttach(ctx, create.ID, container.ExecStartOptions{Tty: false})
+	if err != nil {
+		return -1, "", fmt.Errorf("exec attach: %w", err)
+	}
+	defer resp.Close()
+	var out bytes.Buffer
+	_, _ = stdcopy.StdCopy(&out, &out, resp.Reader)
+	if out.Len() > 512*1024 {
+		return -1, out.String()[:512*1024], errors.New("exec output exceeded 512 KiB")
+	}
+	info, err := e.docker.ContainerExecInspect(ctx, create.ID)
+	if err != nil {
+		return -1, out.String(), fmt.Errorf("exec inspect: %w", err)
+	}
+	return info.ExitCode, out.String(), nil
 }
 
 func (e *DockerEngine) Ps(ctx context.Context, name string) ([]api.ContainerSummary, error) {

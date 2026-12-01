@@ -278,7 +278,46 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
 	if err := s.ensureColumn("admin_users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS audit_logs (
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS hook_executors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'hook',
+  container_name TEXT NOT NULL,
+  script_path TEXT NOT NULL,
+  required_params TEXT NOT NULL DEFAULT '',
+  timeout_seconds INTEGER NOT NULL DEFAULT 600,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hook_bindings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stack_id INTEGER NOT NULL UNIQUE REFERENCES stacks(id) ON DELETE CASCADE,
+  executor_id INTEGER NOT NULL REFERENCES hook_executors(id) ON DELETE RESTRICT,
+  env_file TEXT NOT NULL DEFAULT '.hook.env',
+  branch_filter TEXT NOT NULL DEFAULT '',
+  restart_services TEXT NOT NULL DEFAULT '[]',
+  secret_enc TEXT NOT NULL DEFAULT '',
+  token_enc TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hook_bindings_token ON hook_bindings(token_hash) WHERE token_hash != '';
+CREATE TABLE IF NOT EXISTS hook_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  binding_id INTEGER NOT NULL REFERENCES hook_bindings(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  branch TEXT NOT NULL DEFAULT '',
+  commit_sha TEXT NOT NULL DEFAULT '',
+  output TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at TEXT NOT NULL,
   actor TEXT NOT NULL DEFAULT '',
