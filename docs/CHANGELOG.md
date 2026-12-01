@@ -39,6 +39,10 @@
 
 ### Changed
 
+- 移除应用标题栏的“有未部署修改”chip，仅保留概览右侧提示卡。
+
+### Changed
+
 - 站点选项：负载均衡选项增加中文说明；IP allow/deny 与 headers 调整顺序；Forward Auth 增加解释；upstream textarea 高度对齐。
 - 应用 service 重启按钮移到运行 switch 后，副本 stepper 保持在标题行右侧。
 

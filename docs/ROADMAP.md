@@ -15,6 +15,7 @@
 | P2-12 | Stack 依赖与健康编排 | 中高 | Needs/Needed by、部署前按依赖顺序启动、等待关键 service healthy |
 | P2-12a | 环境变量表格编辑 | 中 | 当前 `.env` 文本编辑；表格化、Used by、按 key 脱敏 |
 | P2-27a | 应用独立部署 Webhook | 中 | 每应用独立 hook token、HMAC、分支过滤、幂等；外部 builder 调用，不在面板内构建 |
+| P2-27c | 应用 Hook 脚本执行 | 中高 | Webhook 触发固定脚本/容器 exec，用于测试环境 git pull、依赖更新、服务重启；需要 HMAC、固定命令、超时和审计 |
 | P2-27b | Git 源码构建 | 大 | 外部 builder/BuildKit 拉代码、构建、推送 registry 后回调部署；Docompose 不内建构建 |
 | P2-23 | 系统自身升级 B-lite | 中高 | helper 容器替换自身镜像；只换镜像不改 compose，升级前备份 SQLite，健康检查失败回滚，限制可信镜像仓库；A 方案为外部 compose 升级保底 |
 
