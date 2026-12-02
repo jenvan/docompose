@@ -233,7 +233,7 @@ func (e *DockerEngine) ScaleService(ctx context.Context, spec Spec, service stri
 }
 
 func (e *DockerEngine) Exec(ctx context.Context, containerName, script string, env []string) (int, string, error) {
-	create, err := e.docker.ContainerExecCreate(ctx, containerName, container.ExecOptions{Cmd: []string{"/bin/sh", "-lc", script}, Env: env, AttachStdout: true, AttachStderr: true, Tty: false})
+	create, err := e.docker.ContainerExecCreate(ctx, containerName, container.ExecOptions{Cmd: []string{"/bin/sh", "-c", script}, Env: env, AttachStdout: true, AttachStderr: true, Tty: false})
 	if err != nil {
 		return -1, "", fmt.Errorf("exec create: %w", err)
 	}
