@@ -191,3 +191,136 @@ func (s *Store) ListHookRuns(ctx context.Context, bindingID int64, limit int) ([
 	}
 	return out, rows.Err()
 }
+
+type HookWebhook struct {
+	ID              int64     `json:"id"`
+	Name            string    `json:"name"`
+	StackID         int64     `json:"stack_id"`
+	ExecutorID      int64     `json:"executor_id"`
+	BranchFilter    string    `json:"branch_filter"`
+	RestartServices string    `json:"restart_services"`
+	ParamsEnc       string    `json:"-"`
+	SecretEnc       string    `json:"-"`
+	TokenEnc        string    `json:"-"`
+	TokenHash       string    `json:"-"`
+	Enabled         bool      `json:"enabled"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type HookWebhookRun struct {
+	ID         int64      `json:"id"`
+	WebhookID  int64      `json:"webhook_id"`
+	Status     string     `json:"status"`
+	Branch     string     `json:"branch"`
+	CommitSHA  string     `json:"commit"`
+	Output     string     `json:"output"`
+	Error      string     `json:"error"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+
+func (s *Store) ListHookWebhooks(ctx context.Context) ([]HookWebhook, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,enabled,created_at,updated_at FROM hook_webhooks ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HookWebhook{}
+	for rows.Next() {
+		w, err := scanHookWebhook(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *w)
+	}
+	return out, rows.Err()
+}
+func (s *Store) GetHookWebhook(ctx context.Context, id int64) (*HookWebhook, error) {
+	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,enabled,created_at,updated_at FROM hook_webhooks WHERE id=?`, id))
+}
+func (s *Store) GetHookWebhookByTokenHash(ctx context.Context, hash string) (*HookWebhook, error) {
+	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,enabled,created_at,updated_at FROM hook_webhooks WHERE token_hash=?`, hash))
+}
+
+type hookWebhookScanner interface{ Scan(...any) error }
+
+func scanHookWebhook(row hookWebhookScanner) (*HookWebhook, error) {
+	var w HookWebhook
+	var enabled int
+	var created, updated string
+	err := row.Scan(&w.ID, &w.Name, &w.StackID, &w.ExecutorID, &w.BranchFilter, &w.RestartServices, &w.ParamsEnc, &w.SecretEnc, &w.TokenEnc, &w.TokenHash, &enabled, &created, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	w.Enabled = enabled != 0
+	w.CreatedAt = mustTime(created)
+	w.UpdatedAt = mustTime(updated)
+	return &w, nil
+}
+func (s *Store) CreateHookWebhook(ctx context.Context, w HookWebhook) (*HookWebhook, error) {
+	nowS := now()
+	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_webhooks(name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.Enabled), nowS, nowS)
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	return s.GetHookWebhook(ctx, id)
+}
+func (s *Store) UpdateHookWebhook(ctx context.Context, w HookWebhook) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE hook_webhooks SET name=?,stack_id=?,executor_id=?,branch_filter=?,restart_services=?,params_enc=?,secret_enc=?,token_enc=?,token_hash=?,enabled=?,updated_at=? WHERE id=?`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.Enabled), now(), w.ID)
+	return err
+}
+func (s *Store) DeleteHookWebhook(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM hook_webhooks WHERE id=?`, id)
+	return err
+}
+func (s *Store) CreateHookWebhookRun(ctx context.Context, webhookID int64, branch, commit string) (*HookWebhookRun, error) {
+	nowS := now()
+	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_webhook_runs(webhook_id,status,branch,commit_sha,started_at) VALUES(?,?,?,?,?)`, webhookID, "running", branch, commit, nowS)
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	var r HookWebhookRun
+	var started string
+	var finished sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT id,webhook_id,status,branch,commit_sha,output,error,started_at,finished_at FROM hook_webhook_runs WHERE id=?`, id).Scan(&r.ID, &r.WebhookID, &r.Status, &r.Branch, &r.CommitSHA, &r.Output, &r.Error, &started, &finished); err != nil {
+		return nil, err
+	}
+	r.StartedAt = mustTime(started)
+	return &r, nil
+}
+func (s *Store) FinishHookWebhookRun(ctx context.Context, id int64, status, output, errText string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE hook_webhook_runs SET status=?,output=?,error=?,finished_at=? WHERE id=?`, status, output, errText, now(), id)
+	return err
+}
+func (s *Store) ListHookWebhookRuns(ctx context.Context, webhookID int64, limit int) ([]HookWebhookRun, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,webhook_id,status,branch,commit_sha,output,error,started_at,finished_at FROM hook_webhook_runs WHERE webhook_id=? ORDER BY id DESC LIMIT ?`, webhookID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HookWebhookRun{}
+	for rows.Next() {
+		var r HookWebhookRun
+		var started string
+		var finished sql.NullString
+		if err := rows.Scan(&r.ID, &r.WebhookID, &r.Status, &r.Branch, &r.CommitSHA, &r.Output, &r.Error, &started, &finished); err != nil {
+			return nil, err
+		}
+		r.StartedAt = mustTime(started)
+		if finished.Valid {
+			t := mustTime(finished.String)
+			r.FinishedAt = &t
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

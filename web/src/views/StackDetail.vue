@@ -165,7 +165,6 @@ async function loadStack() {
     }
     await Promise.all([loadRevisions(s.id), loadDeployments(s.id)])
     await loadFiles(s.id)
-    await loadHook(s.id)
   } catch (err) {
     error.value = (err as Error).message
   }
@@ -733,40 +732,6 @@ watch(name, loadStack)
       </section>
 
       <div class="flex flex-col gap-4">
-        <section v-if="hookAvailable" class="order-3 card p-5">
-          <div class="flex items-start justify-between gap-2">
-            <div><h2 class="text-sm font-medium text-white">Webhook 部署</h2><p class="mt-1 text-[10px] text-zinc-500">执行器在系统中注册；应用只绑定执行器和重启范围。同一执行器串行执行。</p></div>
-            <router-link to="/system/executors" class="text-[10px] text-accent hover:underline">管理执行器</router-link>
-          </div>
-          <div class="mt-3 space-y-2">
-            <label class="block"><span class="label">执行器</span><select v-model.number="hookForm.executor_id" class="input"><option :value="0">选择执行器</option><option v-for="e in hookExecutors" :key="e.id" :value="e.id">{{ e.name }} · {{ e.kind }}</option></select></label>
-            <div class="grid gap-2 sm:grid-cols-2">
-              <label class="block"><span class="label">参数文件</span><input v-model="hookForm.env_file" class="input font-mono text-xs" placeholder=".hook.env" /></label>
-              <label class="block"><span class="label">允许分支（逗号分隔）</span><input v-model="hookForm.branch_filter" class="input font-mono text-xs" placeholder="main, release/*" /></label>
-            </div>
-            <div class="relative">
-              <span class="label">重启 service</span>
-              <button type="button" class="input flex items-center justify-between text-left text-xs" @click="hookServicesOpen = !hookServicesOpen">
-                <span class="truncate">{{ hookForm.restart_services.length ? hookForm.restart_services.join(', ') : '选择 service' }}</span><span class="text-zinc-500">▾</span>
-              </button>
-              <div v-if="hookServicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl">
-                <label v-for="svc in serviceNames" :key="svc" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="hookForm.restart_services" type="checkbox" :value="svc" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> {{ svc }}</label>
-                <button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="hookForm.restart_services = []">清空选择</button>
-              </div>
-            </div>
-            <label class="flex items-center gap-2 text-xs text-zinc-300"><input v-model="hookForm.enabled" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 启用 Webhook</label>
-            <div class="flex flex-wrap gap-2"><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="hookBusy || !hookForm.executor_id" @click="saveHook">{{ hookBusy ? '保存中...' : '保存 Webhook' }}</button><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="editHookEnv">编辑 {{ hookForm.env_file || '.hook.env' }}</button></div>
-            <p v-if="hookError" class="text-xs text-red-300">{{ hookError }}</p>
-            <p v-if="hookNotice" class="text-xs text-emerald-300">{{ hookNotice }}</p>
-            <div v-if="hookBinding" class="mt-3 space-y-2 border-t border-edge pt-3">
-              <label class="block"><span class="label">Webhook URL</span><div class="flex gap-1"><input :value="hookURL()" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copyText(hookURL())">复制</button></div></label>
-              <div v-if="hookSecret" class="rounded-lg border border-amber-900/60 bg-amber-950/20 p-2"><p class="text-[10px] text-amber-200">Secret 只显示一次，请立即保存：</p><div class="mt-1 flex gap-1"><input :value="hookSecret" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copyText(hookSecret)">复制</button></div></div>
-              <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500">HMAC-SHA256 · 5 分钟防重放</span><button class="btn-ghost !px-2 !py-1 text-xs" @click="regenerateHook">重新生成地址/密钥</button></div>
-              <div v-if="hookRuns.length" class="text-[10px] text-zinc-500">最近：{{ hookRuns[0].status }} · {{ hookRuns[0].branch || '—' }} · {{ hookRuns[0].commit?.slice(0, 8) || '—' }}</div>
-            </div>
-            <p v-if="!hookExecutors.length" class="text-[10px] text-amber-300">还没有启用的执行器，请先在系统 → 执行器中创建。</p>
-          </div>
-        </section>
         <section v-if="stack?.dirty" class="order-1 card border-amber-900/60 p-4">
           <div class="flex items-start justify-between gap-3">
             <div><h2 class="text-sm font-medium text-amber-200">有未部署修改</h2><p class="mt-1 text-xs text-amber-300/80">compose.yaml 或 .env 与最近成功部署不一致。</p></div>

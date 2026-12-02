@@ -12,8 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,31 +28,18 @@ func randomToken(n int) string {
 }
 func tokenHash(v string) string { sum := sha256.Sum256([]byte(v)); return hex.EncodeToString(sum[:]) }
 
-func (s *Server) handleListHookExecutors(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
-		return
-	}
-	list, err := s.Store.ListHookExecutors(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_list_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"executors": list})
-}
-
 type hookExecutorInput struct {
 	Name           string `json:"name"`
 	Kind           string `json:"kind"`
 	StackID        int64  `json:"stack_id"`
 	ServiceName    string `json:"service_name"`
-	ContainerName  string `json:"container_name"`
 	ScriptPath     string `json:"script_path"`
 	RequiredParams string `json:"required_params"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
 	Enabled        bool   `json:"enabled"`
 }
 
-func (in hookExecutorInput) validate() error {
+func (in *hookExecutorInput) validate() error {
 	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.ScriptPath) == "" {
 		return errors.New("name and script_path are required")
 	}
@@ -68,9 +53,20 @@ func (in hookExecutorInput) validate() error {
 		in.TimeoutSeconds = 600
 	}
 	if in.TimeoutSeconds > 3600 {
-		return errors.New("timeout must be <= 3600 seconds")
+		return errors.New("timeout must be <= 3600")
 	}
 	return nil
+}
+func (s *Server) handleListHookExecutors(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	list, err := s.Store.ListHookExecutors(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "runner_list_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"executors": list})
 }
 func (s *Server) handleCreateHookExecutor(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
@@ -81,12 +77,12 @@ func (s *Server) handleCreateHookExecutor(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := in.validate(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_hook", err.Error())
+		writeError(w, http.StatusBadRequest, "invalid_runner", err.Error())
 		return
 	}
-	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
+	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_create_failed", err.Error())
+		writeError(w, http.StatusInternalServerError, "runner_create_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"executor": e})
@@ -104,12 +100,11 @@ func (s *Server) handleUpdateHookExecutor(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := in.validate(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_hook", err.Error())
+		writeError(w, http.StatusBadRequest, "invalid_runner", err.Error())
 		return
 	}
-	e := store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}
-	if err := s.Store.UpdateHookExecutor(r.Context(), e); err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_update_failed", err.Error())
+	if err := s.Store.UpdateHookExecutor(r.Context(), store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}); err != nil {
+		writeError(w, http.StatusInternalServerError, "runner_update_failed", err.Error())
 		return
 	}
 	out, _ := s.Store.GetHookExecutor(r.Context(), id)
@@ -124,33 +119,38 @@ func (s *Server) handleDeleteHookExecutor(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := s.Store.DeleteHookExecutor(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_delete_failed", err.Error())
+		writeError(w, http.StatusInternalServerError, "runner_delete_failed", err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type hookBindingView struct {
-	ID              int64    `json:"id"`
-	StackID         int64    `json:"stack_id"`
-	ExecutorID      int64    `json:"executor_id"`
-	EnvFile         string   `json:"env_file"`
-	BranchFilter    string   `json:"branch_filter"`
-	RestartServices []string `json:"restart_services"`
-	Enabled         bool     `json:"enabled"`
-	WebhookURL      string   `json:"webhook_url"`
-	Secret          string   `json:"secret,omitempty"`
+type hookWebhookView struct {
+	ID              int64             `json:"id"`
+	Name            string            `json:"name"`
+	StackID         int64             `json:"stack_id"`
+	ExecutorID      int64             `json:"executor_id"`
+	BranchFilter    string            `json:"branch_filter"`
+	RestartServices []string          `json:"restart_services"`
+	Params          map[string]string `json:"params"`
+	Enabled         bool              `json:"enabled"`
+	WebhookURL      string            `json:"webhook_url"`
+	Secret          string            `json:"secret,omitempty"`
 }
 
-func (s *Server) bindingView(r *http.Request, b *store.HookBinding, revealSecret bool) hookBindingView {
-	token, _ := secret.Decrypt(s.Auth.SecretKey, b.TokenEnc)
-	sec, _ := secret.Decrypt(s.Auth.SecretKey, b.SecretEnc)
+func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhookView {
+	token, _ := secret.Decrypt(s.Auth.SecretKey, w.TokenEnc)
+	sec, _ := secret.Decrypt(s.Auth.SecretKey, w.SecretEnc)
+	params := map[string]string{}
+	if plain, err := secret.Decrypt(s.Auth.SecretKey, w.ParamsEnc); err == nil {
+		_ = json.Unmarshal([]byte(plain), &params)
+	}
 	var services []string
-	_ = json.Unmarshal([]byte(b.RestartServices), &services)
+	_ = json.Unmarshal([]byte(w.RestartServices), &services)
 	if services == nil {
 		services = []string{}
 	}
-	v := hookBindingView{ID: b.ID, StackID: b.StackID, ExecutorID: b.ExecutorID, EnvFile: b.EnvFile, BranchFilter: b.BranchFilter, RestartServices: services, Enabled: b.Enabled}
+	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, BranchFilter: w.BranchFilter, RestartServices: services, Params: params, Enabled: w.Enabled}
 	if token != "" {
 		v.WebhookURL = "/api/v1/hooks/" + token
 	}
@@ -159,89 +159,94 @@ func (s *Server) bindingView(r *http.Request, b *store.HookBinding, revealSecret
 	}
 	return v
 }
-func (s *Server) handleGetHookBinding(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListHookWebhooks(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
-	id, ok := pathID(r)
-	if !ok {
-		return
-	}
-	b, err := s.Store.GetHookBindingByStack(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		writeJSON(w, http.StatusOK, map[string]any{"binding": nil})
-		return
-	}
+	list, err := s.Store.ListHookWebhooks(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_get_failed", err.Error())
+		writeError(w, http.StatusInternalServerError, "webhook_list_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"binding": s.bindingView(r, b, false)})
+	out := make([]hookWebhookView, 0, len(list))
+	for i := range list {
+		out = append(out, s.webhookView(&list[i], false))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"webhooks": out})
 }
-func (s *Server) handlePutHookBinding(w http.ResponseWriter, r *http.Request) {
+
+type hookWebhookInput struct {
+	Name            string            `json:"name"`
+	StackID         int64             `json:"stack_id"`
+	ExecutorID      int64             `json:"executor_id"`
+	BranchFilter    string            `json:"branch_filter"`
+	RestartServices []string          `json:"restart_services"`
+	Params          map[string]string `json:"params"`
+	Enabled         bool              `json:"enabled"`
+}
+
+func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
-	id, ok := pathID(r)
-	if !ok {
-		return
-	}
-	var in struct {
-		ExecutorID      int64    `json:"executor_id"`
-		EnvFile         string   `json:"env_file"`
-		BranchFilter    string   `json:"branch_filter"`
-		RestartServices []string `json:"restart_services"`
-		Enabled         bool     `json:"enabled"`
-	}
+	var in hookWebhookInput
 	if err := decodeJSON(w, r, &in); err != nil {
 		return
 	}
+	if strings.TrimSpace(in.Name) == "" || in.StackID == 0 || in.ExecutorID == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_webhook", "name, stack and runner are required")
+		return
+	}
 	if _, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_executor", "executor not found")
+		writeError(w, http.StatusBadRequest, "invalid_runner", "runner not found")
 		return
 	}
-	if in.EnvFile == "" {
-		in.EnvFile = ".hook.env"
-	}
-	if filepath.Base(in.EnvFile) != in.EnvFile || strings.HasPrefix(in.EnvFile, ".") && in.EnvFile != ".hook.env" {
-		writeError(w, http.StatusBadRequest, "invalid_env_file", "invalid env file")
+	if _, err := s.Store.GetStack(r.Context(), in.StackID); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_stack", "stack not found")
 		return
 	}
-	stack, err := s.Store.GetStack(r.Context(), id)
+	token, sec := randomToken(32), randomToken(32)
+	tokenEnc, _ := secret.Encrypt(s.Auth.SecretKey, token)
+	secEnc, _ := secret.Encrypt(s.Auth.SecretKey, sec)
+	paramsJSON, _ := json.Marshal(in.Params)
+	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
+	services, _ := json.Marshal(in.RestartServices)
+	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, BranchFilter: in.BranchFilter, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), Enabled: in.Enabled})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "webhook_create_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"webhook": s.webhookView(wb, true)})
+}
+func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return
+	}
+	old, err := s.Store.GetHookWebhook(r.Context(), id)
 	if err != nil {
 		writeStackError(w, err)
 		return
 	}
-	token := randomToken(32)
-	sec := randomToken(32)
-	tokenEnc, _ := secret.Encrypt(s.Auth.SecretKey, token)
-	secEnc, _ := secret.Encrypt(s.Auth.SecretKey, sec)
-	old, _ := s.Store.GetHookBindingByStack(r.Context(), id)
-	if old != nil {
-		token = ""
-		sec = ""
-		tokenEnc = old.TokenEnc
-		secEnc = old.SecretEnc
-	}
-	services, _ := json.Marshal(in.RestartServices)
-	b := store.HookBinding{StackID: id, ExecutorID: in.ExecutorID, EnvFile: in.EnvFile, BranchFilter: in.BranchFilter, RestartServices: string(services), SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), Enabled: in.Enabled}
-	if old != nil {
-		b.TokenHash = old.TokenHash
-	}
-	saved, err := s.Store.UpsertHookBinding(r.Context(), b)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_save_failed", err.Error())
+	var in hookWebhookInput
+	if err := decodeJSON(w, r, &in); err != nil {
 		return
 	}
-	// Create a default .hook.env so it is editable in the orchestration file list.
-	envPath := filepath.Join(stack.Path, in.EnvFile)
-	if _, err := os.Stat(envPath); os.IsNotExist(err) {
-		_ = os.WriteFile(envPath, []byte("# Parameters required by the hook executor\n"), 0o600)
+	paramsJSON, _ := json.Marshal(in.Params)
+	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
+	services, _ := json.Marshal(in.RestartServices)
+	old.Name, old.StackID, old.ExecutorID, old.BranchFilter, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, in.BranchFilter, string(services), paramsEnc, in.Enabled
+	if err := s.Store.UpdateHookWebhook(r.Context(), *old); err != nil {
+		writeError(w, http.StatusInternalServerError, "webhook_update_failed", err.Error())
+		return
 	}
-	v := s.bindingView(r, saved, token != "")
-	writeJSON(w, http.StatusOK, map[string]any{"binding": v})
+	out, _ := s.Store.GetHookWebhook(r.Context(), id)
+	writeJSON(w, http.StatusOK, map[string]any{"webhook": s.webhookView(out, false)})
 }
-func (s *Server) handleRegenerateHook(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDeleteHookWebhook(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
@@ -249,7 +254,21 @@ func (s *Server) handleRegenerateHook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := s.Store.GetHookBindingByStack(r.Context(), id)
+	if err := s.Store.DeleteHookWebhook(r.Context(), id); err != nil {
+		writeError(w, http.StatusInternalServerError, "webhook_delete_failed", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+func (s *Server) handleRegenerateHookWebhook(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return
+	}
+	wb, err := s.Store.GetHookWebhook(r.Context(), id)
 	if err != nil {
 		writeStackError(w, err)
 		return
@@ -257,15 +276,14 @@ func (s *Server) handleRegenerateHook(w http.ResponseWriter, r *http.Request) {
 	token, sec := randomToken(32), randomToken(32)
 	tokenEnc, _ := secret.Encrypt(s.Auth.SecretKey, token)
 	secEnc, _ := secret.Encrypt(s.Auth.SecretKey, sec)
-	b.TokenEnc, b.SecretEnc, b.TokenHash = tokenEnc, secEnc, tokenHash(token)
-	saved, err := s.Store.UpsertHookBinding(r.Context(), *b)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_regenerate_failed", err.Error())
+	wb.TokenEnc, wb.SecretEnc, wb.TokenHash = tokenEnc, secEnc, tokenHash(token)
+	if err := s.Store.UpdateHookWebhook(r.Context(), *wb); err != nil {
+		writeError(w, http.StatusInternalServerError, "webhook_regenerate_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"binding": s.bindingView(r, saved, true)})
+	writeJSON(w, http.StatusOK, map[string]any{"webhook": s.webhookView(wb, true)})
 }
-func (s *Server) handleListHookRuns(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleListHookWebhookRuns(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
@@ -273,14 +291,9 @@ func (s *Server) handleListHookRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := s.Store.GetHookBindingByStack(r.Context(), id)
+	runs, err := s.Store.ListHookWebhookRuns(r.Context(), id, 20)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"runs": []any{}})
-		return
-	}
-	runs, err := s.Store.ListHookRuns(r.Context(), b.ID, 20)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "hook_runs_failed", err.Error())
+		writeError(w, http.StatusInternalServerError, "webhook_runs_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
@@ -293,12 +306,12 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := r.PathValue("token")
-	b, err := s.Store.GetHookBindingByTokenHash(r.Context(), tokenHash(token))
-	if err != nil || !b.Enabled {
+	wb, err := s.Store.GetHookWebhookByTokenHash(r.Context(), tokenHash(token))
+	if err != nil || !wb.Enabled {
 		writeError(w, http.StatusNotFound, "hook_not_found", "hook not found")
 		return
 	}
-	sec, _ := secret.Decrypt(s.Auth.SecretKey, b.SecretEnc)
+	sec, _ := secret.Decrypt(s.Auth.SecretKey, wb.SecretEnc)
 	if !verifyHookSignature(r, body, sec) {
 		writeError(w, http.StatusUnauthorized, "invalid_signature", "invalid webhook signature")
 		return
@@ -308,26 +321,23 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	if event == "" {
 		event = "push"
 	}
-	allowed := splitCSV(b.BranchFilter)
+	allowed := splitCSV(wb.BranchFilter)
 	if len(allowed) > 0 && !contains(allowed, branch) {
 		writeError(w, http.StatusForbidden, "branch_not_allowed", "branch is not allowed")
 		return
 	}
-	if repo != "" && len(allowed) > 0 {
-		_ = repo
-	}
-	exec, err := s.Store.GetHookExecutor(r.Context(), b.ExecutorID)
+	exec, err := s.Store.GetHookExecutor(r.Context(), wb.ExecutorID)
 	if err != nil || !exec.Enabled {
-		writeError(w, http.StatusBadRequest, "executor_unavailable", "executor unavailable")
+		writeError(w, http.StatusBadRequest, "runner_unavailable", "runner unavailable")
 		return
 	}
-	run, err := s.Store.CreateHookRun(r.Context(), b.ID, branch, commit)
+	run, err := s.Store.CreateHookWebhookRun(r.Context(), wb.ID, branch, commit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "run_create_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
-	go s.executeHookRun(b, exec, run.ID, branch, commit, ref, repo, event)
+	go s.executeHookRun(wb, exec, run.ID, branch, commit, ref, repo, event)
 }
 
 func verifyHookSignature(r *http.Request, body []byte, secretText string) bool {
@@ -355,7 +365,6 @@ func verifyHookSignature(r *http.Request, body []byte, secretText string) bool {
 	}
 	return false
 }
-
 func parseHookPayload(body []byte) (ref, commit, branch, repo string) {
 	var p map[string]any
 	_ = json.Unmarshal(body, &p)
@@ -386,8 +395,7 @@ func parseHookPayload(body []byte) (ref, commit, branch, repo string) {
 	}
 	return
 }
-
-func (s *Server) hookExecutorLock(id int64) *sync.Mutex {
+func (s *Server) hookRunnerLock(id int64) *sync.Mutex {
 	s.hookMu.Lock()
 	defer s.hookMu.Unlock()
 	if s.hookLocks == nil {
@@ -400,20 +408,25 @@ func (s *Server) hookExecutorLock(id int64) *sync.Mutex {
 	}
 	return lock
 }
-
-func (s *Server) executeHookRun(b *store.HookBinding, exec *store.HookExecutor, runID int64, branch, commit, ref, repo, event string) {
-	lock := s.hookExecutorLock(exec.ID)
+func (s *Server) executeHookRun(wb *store.HookWebhook, exec *store.HookExecutor, runID int64, branch, commit, ref, repo, event string) {
+	lock := s.hookRunnerLock(exec.ID)
 	lock.Lock()
 	defer lock.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(exec.TimeoutSeconds)*time.Second)
 	defer cancel()
-	fail := func(err error) { _ = s.Store.FinishHookRun(context.Background(), runID, "failed", "", err.Error()) }
-	stack, err := s.Store.GetStack(context.Background(), b.StackID)
+	fail := func(err error) {
+		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", "", err.Error())
+	}
+	stack, err := s.Store.GetStack(context.Background(), wb.StackID)
 	if err != nil {
 		fail(err)
 		return
 	}
-	env, err := hookEnv(stack.Path, b.EnvFile, exec.RequiredParams, stack, b.ID, branch, commit, ref, repo, event)
+	params := map[string]string{}
+	if plain, err := secret.Decrypt(s.Auth.SecretKey, wb.ParamsEnc); err == nil {
+		_ = json.Unmarshal([]byte(plain), &params)
+	}
+	env, err := hookEnv(params, exec.RequiredParams, stack, wb.ID, branch, commit, ref, repo, event)
 	if err != nil {
 		fail(err)
 		return
@@ -422,79 +435,68 @@ func (s *Server) executeHookRun(b *store.HookBinding, exec *store.HookExecutor, 
 		fail(errors.New("docker engine unavailable"))
 		return
 	}
-	var code int
-	var out string
-	if exec.StackID > 0 && exec.ServiceName != "" {
-		runnerStack, err := s.Store.GetStack(context.Background(), exec.StackID)
-		if err != nil {
-			fail(err)
-			return
-		}
-		code, out, err = s.Stacks.Engine.ExecService(ctx, runnerStack.Name, exec.ServiceName, exec.ScriptPath, env)
-	} else {
-		code, out, err = s.Stacks.Engine.Exec(ctx, exec.ContainerName, exec.ScriptPath, env)
-	}
+	code, out, err := s.Stacks.Engine.ExecService(ctx, runnerProject(ctx, s, exec), exec.ServiceName, exec.ScriptPath, env)
 	if err != nil {
-		_ = s.Store.FinishHookRun(context.Background(), runID, "failed", out, err.Error())
+		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", out, err.Error())
 		return
 	}
 	if code != 0 {
-		_ = s.Store.FinishHookRun(context.Background(), runID, "failed", out, fmt.Sprintf("script exited with %d", code))
+		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", out, fmt.Sprintf("script exited with %d", code))
 		return
 	}
 	var services []string
-	_ = json.Unmarshal([]byte(b.RestartServices), &services)
+	_ = json.Unmarshal([]byte(wb.RestartServices), &services)
 	for _, svc := range services {
 		if _, err := s.Stacks.ServiceAction(context.Background(), stack.ID, svc, "restart"); err != nil {
-			_ = s.Store.FinishHookRun(context.Background(), runID, "failed", out, "restart "+svc+": "+err.Error())
+			_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", out, "restart "+svc+": "+err.Error())
 			return
 		}
 	}
-	_ = s.Store.FinishHookRun(context.Background(), runID, "succeeded", out, "")
+	_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "succeeded", out, "")
 }
-
-func hookEnv(path, envFile string, required string, st *store.Stack, bindingID int64, branch, commit, ref, repo, event string) ([]string, error) {
+func runnerProject(ctx context.Context, s *Server, exec *store.HookExecutor) string {
+	if exec.StackID > 0 {
+		if st, err := s.Store.GetStack(ctx, exec.StackID); err == nil {
+			return st.Name
+		}
+	}
+	return ""
+}
+func hookEnv(params map[string]string, required string, st *store.Stack, webhookID int64, branch, commit, ref, repo, event string) ([]string, error) {
 	values := map[string]string{}
-	if envFile == "" {
-		envFile = ".hook.env"
-	}
-	data, err := os.ReadFile(filepath.Join(path, envFile))
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", envFile, err)
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
+	for k, v := range params {
+		if !strings.HasPrefix(k, "DOCOMPOSE_") {
+			values[k] = v
 		}
-		i := strings.Index(line, "=")
-		if i <= 0 {
-			continue
-		}
-		key := strings.TrimSpace(line[:i])
-		if strings.HasPrefix(key, "DOCOMPOSE_") {
-			continue
-		}
-		values[key] = strings.Trim(strings.TrimSpace(line[i+1:]), `"'`)
 	}
 	for _, key := range splitCSV(required) {
 		if values[key] == "" {
-			return nil, fmt.Errorf(".hook.env missing required parameter %s", key)
+			return nil, fmt.Errorf("missing required parameter %s", key)
 		}
 	}
 	values["DOCOMPOSE_APP_ID"] = strconv.FormatInt(st.ID, 10)
 	values["DOCOMPOSE_APP_NAME"] = st.Name
 	values["DOCOMPOSE_APP_HOST_PATH"] = st.Path
-	values["DOCOMPOSE_COMPOSE_HOST_PATH"] = filepath.Join(st.Path, "compose.yaml")
-	values["DOCOMPOSE_HOOK_ID"] = strconv.FormatInt(bindingID, 10)
+	values["DOCOMPOSE_COMPOSE_HOST_PATH"] = st.Path + "/compose.yaml"
+	values["DOCOMPOSE_HOOK_ID"] = strconv.FormatInt(webhookID, 10)
 	values["DOCOMPOSE_BRANCH"] = branch
 	values["DOCOMPOSE_COMMIT"] = commit
 	values["DOCOMPOSE_REF"] = ref
+	values["DOCOMPOSE_REPO"] = repo
+	values["DOCOMPOSE_EVENT"] = event
 	env := make([]string, 0, len(values))
 	for k, v := range values {
 		env = append(env, k+"="+v)
 	}
 	return env, nil
+}
+func checkRequiredParams(required string, params map[string]string) error {
+	for _, key := range splitCSV(required) {
+		if strings.TrimSpace(params[key]) == "" {
+			return fmt.Errorf("missing required parameter %s", key)
+		}
+	}
+	return nil
 }
 
 func splitCSV(v string) []string {

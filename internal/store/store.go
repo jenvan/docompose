@@ -307,6 +307,36 @@ CREATE TABLE IF NOT EXISTS hook_bindings (
   updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_hook_bindings_token ON hook_bindings(token_hash) WHERE token_hash != '';
+CREATE TABLE IF NOT EXISTS hook_webhooks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  stack_id INTEGER NOT NULL REFERENCES stacks(id) ON DELETE CASCADE,
+  executor_id INTEGER NOT NULL REFERENCES hook_executors(id) ON DELETE RESTRICT,
+  branch_filter TEXT NOT NULL DEFAULT '',
+  restart_services TEXT NOT NULL DEFAULT '[]',
+  params_enc TEXT NOT NULL DEFAULT '',
+  secret_enc TEXT NOT NULL DEFAULT '',
+  token_enc TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hook_webhooks_stack ON hook_webhooks(stack_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hook_webhooks_token ON hook_webhooks(token_hash) WHERE token_hash != '';
+CREATE TABLE IF NOT EXISTS hook_webhook_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  webhook_id INTEGER NOT NULL REFERENCES hook_webhooks(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  branch TEXT NOT NULL DEFAULT '',
+  commit_sha TEXT NOT NULL DEFAULT '',
+  output TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hook_webhook_runs ON hook_webhook_runs(webhook_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS hook_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   binding_id INTEGER NOT NULL REFERENCES hook_bindings(id) ON DELETE CASCADE,
