@@ -150,7 +150,7 @@ func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhoo
 	if services == nil {
 		services = []string{}
 	}
-	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, BranchFilter: w.BranchFilter, RestartServices: services, Params: params, Enabled: w.Enabled}
+	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, RestartServices: services, Params: params, Enabled: w.Enabled}
 	if token != "" {
 		v.WebhookURL = "/api/v1/hooks/" + token
 	}
@@ -211,7 +211,7 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsJSON, _ := json.Marshal(in.Params)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
-	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, BranchFilter: in.BranchFilter, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), Enabled: in.Enabled})
+	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_create_failed", err.Error())
 		return
@@ -238,7 +238,7 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsJSON, _ := json.Marshal(in.Params)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
-	old.Name, old.StackID, old.ExecutorID, old.BranchFilter, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, in.BranchFilter, string(services), paramsEnc, in.Enabled
+	old.Name, old.StackID, old.ExecutorID, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, string(services), paramsEnc, in.Enabled
 	if err := s.Store.UpdateHookWebhook(r.Context(), *old); err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_update_failed", err.Error())
 		return
@@ -320,11 +320,6 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	event := r.Header.Get("X-Docompose-Event")
 	if event == "" {
 		event = "push"
-	}
-	allowed := splitCSV(wb.BranchFilter)
-	if len(allowed) > 0 && !contains(allowed, branch) {
-		writeError(w, http.StatusForbidden, "branch_not_allowed", "branch is not allowed")
-		return
 	}
 	exec, err := s.Store.GetHookExecutor(r.Context(), wb.ExecutorID)
 	if err != nil || !exec.Enabled {
@@ -511,12 +506,4 @@ func splitCSV(v string) []string {
 		}
 	}
 	return out
-}
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
