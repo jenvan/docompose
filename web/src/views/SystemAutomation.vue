@@ -124,7 +124,8 @@ onMounted(load)
     </div>
 
     <template v-if="tab === 'runners'">
-      <section class="card mb-6 p-5">
+      <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+      <section class="card self-start p-5 xl:sticky xl:top-4">
         <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editRunnerID ? '编辑 Runner' : '新建 Runner' }}</h2><button v-if="editRunnerID" class="btn-ghost" @click="resetRunner">取消编辑</button></div>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveRunner">
           <label class="block"><span class="label">名称</span><input v-model="runnerForm.name" class="input" placeholder="php-runner" required /></label>
@@ -149,10 +150,12 @@ onMounted(load)
           </div>
         </div>
       </section>
+      </div>
     </template>
 
     <template v-else>
-      <section class="card mb-6 p-5">
+      <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+      <section class="card self-start p-5 xl:sticky xl:top-4">
         <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2><button v-if="editWebhookID" class="btn-ghost" @click="resetWebhook">取消编辑</button></div>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveWebhook">
           <label class="block"><span class="label">名称</span><input v-model="webhookForm.name" class="input" placeholder="demo-main" required /></label>
@@ -179,6 +182,7 @@ onMounted(load)
           </div>
         </div>
       </section>
+      </div>
     </template>
   </div>
 </template>

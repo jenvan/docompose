@@ -45,6 +45,10 @@
 
 ### Changed
 
+- 自动化页面 Runner/Webhook 改为左表单、右列表布局，移动端自动堆叠。
+
+### Changed
+
 - 自动化改为系统级页面：Runner / Webhook 两个 Tab，Webhook 集中管理，独立 URL 和 Secret；应用概览移除 Webhook 卡片。
 - Webhook 参数改为表单保存，不再创建/依赖 `.hook.env` 文件；Runner 必填参数在保存 Webhook 时校验。
 
