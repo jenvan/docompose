@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
+import Icon from '../components/Icon.vue'
 
 type Runner = { id: number; name: string; kind: string; stack_id: number; service_name: string; script_path: string; required_params: string; timeout_seconds: number; enabled: boolean }
 type Stack = { id: number; name: string }
@@ -111,10 +112,13 @@ onMounted(load)
 
 <template>
   <div>
-    <div class="mb-7">
-      <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Automation</p>
-      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">自动化</h1>
-      <p class="mt-1 text-sm text-zinc-500">Runner 提供执行环境，Webhook 是独立的自动化规则。</p>
+    <div class="mb-7 flex items-center gap-3">
+      <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-accent"><Icon name="automation" :size="22" /></div>
+      <div>
+        <p class="text-[10px] uppercase tracking-[0.25em] text-zinc-600">System / Automation</p>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-white">自动化</h1>
+        <p class="mt-1 text-sm text-zinc-500">Runner 提供执行环境，Webhook 是独立的自动化规则。</p>
+      </div>
     </div>
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
     <p v-if="notice" class="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-sm text-emerald-300">{{ notice }}</p>
