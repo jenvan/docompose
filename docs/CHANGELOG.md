@@ -45,6 +45,10 @@
 
 ### Changed
 
+- 自动化触达逻辑移除全局分支过滤；代码库/分支等约束改由 Runner 必填参数定义，脚本不匹配时返回 skipped。
+
+### Changed
+
 - 自动化页面 Runner/Webhook 改为左表单、右列表布局，移动端自动堆叠。
 
 ### Changed

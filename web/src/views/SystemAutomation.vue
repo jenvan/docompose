@@ -177,7 +177,7 @@ onMounted(load)
               <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="editWebhook(w)">编辑</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="removeWebhook(w)">删除</button>
             </div>
             <div v-if="webhookSecret && editWebhookID === w.id" class="mt-2 rounded-lg border border-amber-900/60 bg-amber-950/20 p-2"><p class="text-[10px] text-amber-200">Secret 只显示一次：</p><div class="mt-1 flex gap-1"><input :value="webhookSecret" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copy(webhookSecret)">复制</button></div></div>
-            <div v-if="runs.length && runsWebhookID === w.id" class="mt-2 space-y-1 border-t border-edge pt-2"><p v-for="r in runs.slice(0, 3)" :key="r.id" class="text-[10px]" :class="r.status === 'succeeded' ? 'text-emerald-300' : 'text-red-300'">{{ r.status }} · {{ r.branch || '—' }} · {{ r.commit?.slice(0, 8) || '—' }}<span v-if="r.error"> · {{ r.error }}</span></p></div>
+            <div v-if="runs.length && runsWebhookID === w.id" class="mt-2 space-y-1 border-t border-edge pt-2"><p v-for="r in runs.slice(0, 3)" :key="r.id" class="text-[10px]" :class="r.status === 'succeeded' ? 'text-emerald-300' : r.status === 'skipped' ? 'text-zinc-500' : 'text-red-300'">{{ r.status }} · {{ r.branch || '—' }} · {{ r.commit?.slice(0, 8) || '—' }}<span v-if="r.error"> · {{ r.error }}</span></p></div>
           </div>
         </div>
       </section>

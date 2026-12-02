@@ -435,6 +435,10 @@ func (s *Server) executeHookRun(wb *store.HookWebhook, exec *store.HookExecutor,
 		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", out, err.Error())
 		return
 	}
+	if code == 78 {
+		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "skipped", out, "")
+		return
+	}
 	if code != 0 {
 		_ = s.Store.FinishHookWebhookRun(context.Background(), runID, "failed", out, fmt.Sprintf("script exited with %d", code))
 		return
