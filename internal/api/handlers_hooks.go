@@ -484,6 +484,10 @@ func hookEnv(params map[string]string, required string, st *store.Stack, webhook
 	values["DOCOMPOSE_REF"] = ref
 	values["DOCOMPOSE_REPO"] = repo
 	values["DOCOMPOSE_EVENT"] = event
+	values["PATH"] = "/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	values["HOME"] = "/root"
+	values["GOPATH"] = "/go"
+	values["GOCACHE"] = "/root/.cache/go-build"
 	env := make([]string, 0, len(values))
 	for k, v := range values {
 		env = append(env, k+"="+v)
