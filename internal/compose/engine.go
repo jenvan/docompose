@@ -45,6 +45,7 @@ type Engine interface {
 	ServiceAction(ctx context.Context, project, service, action string) error
 	ScaleService(ctx context.Context, spec Spec, service string, replicas int) error
 	Exec(ctx context.Context, containerName, script string, env []string) (int, string, error)
+	ExecService(ctx context.Context, project, service, script string, env []string) (int, string, error)
 }
 
 type DockerEngine struct {
@@ -251,6 +252,25 @@ func (e *DockerEngine) Exec(ctx context.Context, containerName, script string, e
 		return -1, out.String(), fmt.Errorf("exec inspect: %w", err)
 	}
 	return info.ExitCode, out.String(), nil
+}
+
+func (e *DockerEngine) ExecService(ctx context.Context, project, service, script string, env []string) (int, string, error) {
+	list, err := e.docker.ContainerList(ctx, container.ListOptions{All: true, Filters: filters.NewArgs(
+		filters.Arg("label", "com.docker.compose.project="+project),
+		filters.Arg("label", "com.docker.compose.service="+service),
+	)})
+	if err != nil {
+		return -1, "", fmt.Errorf("list runner containers: %w", err)
+	}
+	if len(list) == 0 {
+		return -1, "", fmt.Errorf("runner service %s/%s has no containers", project, service)
+	}
+	for _, c := range list {
+		if c.State == "running" {
+			return e.Exec(ctx, c.ID, script, env)
+		}
+	}
+	return -1, "", fmt.Errorf("runner service %s/%s is not running", project, service)
 }
 
 func (e *DockerEngine) Ps(ctx context.Context, name string) ([]api.ContainerSummary, error) {

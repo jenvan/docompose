@@ -135,6 +135,7 @@ const hookAvailable = ref(false)
 const hookBusy = ref(false)
 const hookSecret = ref('')
 const hookError = ref('')
+const hookServicesOpen = ref(false)
 const hookNotice = ref('')
 const hookForm = reactive({ executor_id: 0, env_file: '.hook.env', branch_filter: '', restart_services: [] as string[], enabled: true })
 
@@ -731,10 +732,10 @@ watch(name, loadStack)
         </div>
       </section>
 
-      <div class="space-y-4">
-        <section v-if="hookAvailable" class="card p-5">
+      <div class="flex flex-col gap-4">
+        <section v-if="hookAvailable" class="order-3 card p-5">
           <div class="flex items-start justify-between gap-2">
-            <div><h2 class="text-sm font-medium text-white">Webhook 部署</h2><p class="mt-1 text-[10px] text-zinc-500">执行器在系统中注册；应用只绑定执行器和重启范围。</p></div>
+            <div><h2 class="text-sm font-medium text-white">Webhook 部署</h2><p class="mt-1 text-[10px] text-zinc-500">执行器在系统中注册；应用只绑定执行器和重启范围。同一执行器串行执行。</p></div>
             <router-link to="/system/executors" class="text-[10px] text-accent hover:underline">管理执行器</router-link>
           </div>
           <div class="mt-3 space-y-2">
@@ -743,10 +744,14 @@ watch(name, loadStack)
               <label class="block"><span class="label">参数文件</span><input v-model="hookForm.env_file" class="input font-mono text-xs" placeholder=".hook.env" /></label>
               <label class="block"><span class="label">允许分支（逗号分隔）</span><input v-model="hookForm.branch_filter" class="input font-mono text-xs" placeholder="main, release/*" /></label>
             </div>
-            <div>
+            <div class="relative">
               <span class="label">重启 service</span>
-              <div class="flex flex-wrap gap-2">
-                <label v-for="svc in serviceNames" :key="svc" class="flex items-center gap-1 text-xs text-zinc-300"><input v-model="hookForm.restart_services" type="checkbox" :value="svc" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> {{ svc }}</label>
+              <button type="button" class="input flex items-center justify-between text-left text-xs" @click="hookServicesOpen = !hookServicesOpen">
+                <span class="truncate">{{ hookForm.restart_services.length ? hookForm.restart_services.join(', ') : '选择 service' }}</span><span class="text-zinc-500">▾</span>
+              </button>
+              <div v-if="hookServicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl">
+                <label v-for="svc in serviceNames" :key="svc" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="hookForm.restart_services" type="checkbox" :value="svc" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> {{ svc }}</label>
+                <button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="hookForm.restart_services = []">清空选择</button>
               </div>
             </div>
             <label class="flex items-center gap-2 text-xs text-zinc-300"><input v-model="hookForm.enabled" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 启用 Webhook</label>
@@ -762,13 +767,13 @@ watch(name, loadStack)
             <p v-if="!hookExecutors.length" class="text-[10px] text-amber-300">还没有启用的执行器，请先在系统 → 执行器中创建。</p>
           </div>
         </section>
-        <section v-if="stack?.dirty" class="card border-amber-900/60 p-4">
+        <section v-if="stack?.dirty" class="order-1 card border-amber-900/60 p-4">
           <div class="flex items-start justify-between gap-3">
             <div><h2 class="text-sm font-medium text-amber-200">有未部署修改</h2><p class="mt-1 text-xs text-amber-300/80">compose.yaml 或 .env 与最近成功部署不一致。</p></div>
             <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="deploying" @click="openDeploy">立即部署</button>
           </div>
         </section>
-        <section class="card p-5">
+        <section class="order-2 card p-5">
           <div class="flex items-start justify-between gap-2">
             <div><h2 class="text-sm font-medium text-white">应用设置</h2><p class="mt-1 text-[10px] text-zinc-500">只保存应用级配置，不保存编辑器里的文件。</p></div>
             <button class="btn-primary whitespace-nowrap !px-3 !py-1.5 text-xs" :disabled="saving" @click="save">{{ saving ? '保存中...' : '保存应用设置' }}</button>

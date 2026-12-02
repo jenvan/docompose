@@ -44,6 +44,9 @@ func (f *fakeEngine) ScaleService(ctx context.Context, spec compose.Spec, servic
 func (f *fakeEngine) Exec(ctx context.Context, containerName, script string, env []string) (int, string, error) {
 	return 0, "", nil
 }
+func (f *fakeEngine) ExecService(ctx context.Context, project, service, script string, env []string) (int, string, error) {
+	return 0, "", nil
+}
 
 func TestDeployRecordsSuccessAndFailure(t *testing.T) {
 	svc, st := newStackService(t)

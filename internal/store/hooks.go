@@ -11,7 +11,9 @@ type HookExecutor struct {
 	ID             int64     `json:"id"`
 	Name           string    `json:"name"`
 	Kind           string    `json:"kind"`
-	ContainerName  string    `json:"container_name"`
+	StackID        int64     `json:"stack_id"`
+	ServiceName    string    `json:"service_name"`
+	ContainerName  string    `json:"-"`
 	ScriptPath     string    `json:"script_path"`
 	RequiredParams string    `json:"required_params"`
 	TimeoutSeconds int       `json:"timeout_seconds"`
@@ -48,7 +50,7 @@ type HookRun struct {
 }
 
 func (s *Store) ListHookExecutors(ctx context.Context) ([]HookExecutor, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,kind,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,kind,stack_id,service_name,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +75,7 @@ func (s *Store) GetHookExecutor(ctx context.Context, id int64) (*HookExecutor, e
 	var e HookExecutor
 	var created, updated string
 	var enabled int
-	err := s.db.QueryRowContext(ctx, `SELECT id,name,kind,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors WHERE id=?`, id).Scan(&e.ID, &e.Name, &e.Kind, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated)
+	err := s.db.QueryRowContext(ctx, `SELECT id,name,kind,stack_id,service_name,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors WHERE id=?`, id).Scan(&e.ID, &e.Name, &e.Kind, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

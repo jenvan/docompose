@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"docompose/internal/secret"
@@ -44,6 +45,8 @@ func (s *Server) handleListHookExecutors(w http.ResponseWriter, r *http.Request)
 type hookExecutorInput struct {
 	Name           string `json:"name"`
 	Kind           string `json:"kind"`
+	StackID        int64  `json:"stack_id"`
+	ServiceName    string `json:"service_name"`
 	ContainerName  string `json:"container_name"`
 	ScriptPath     string `json:"script_path"`
 	RequiredParams string `json:"required_params"`
@@ -52,8 +55,11 @@ type hookExecutorInput struct {
 }
 
 func (in hookExecutorInput) validate() error {
-	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.ContainerName) == "" || strings.TrimSpace(in.ScriptPath) == "" {
-		return errors.New("name, container_name and script_path are required")
+	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.ScriptPath) == "" {
+		return errors.New("name and script_path are required")
+	}
+	if in.StackID == 0 || strings.TrimSpace(in.ServiceName) == "" {
+		return errors.New("runner stack and service are required")
 	}
 	if in.Kind != "hook" && in.Kind != "build" {
 		return errors.New("kind must be hook or build")
@@ -78,7 +84,7 @@ func (s *Server) handleCreateHookExecutor(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_hook", err.Error())
 		return
 	}
-	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
+	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "hook_create_failed", err.Error())
 		return
@@ -101,7 +107,7 @@ func (s *Server) handleUpdateHookExecutor(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_hook", err.Error())
 		return
 	}
-	e := store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}
+	e := store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ContainerName: in.ContainerName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}
 	if err := s.Store.UpdateHookExecutor(r.Context(), e); err != nil {
 		writeError(w, http.StatusInternalServerError, "hook_update_failed", err.Error())
 		return
@@ -381,7 +387,24 @@ func parseHookPayload(body []byte) (ref, commit, branch, repo string) {
 	return
 }
 
+func (s *Server) hookExecutorLock(id int64) *sync.Mutex {
+	s.hookMu.Lock()
+	defer s.hookMu.Unlock()
+	if s.hookLocks == nil {
+		s.hookLocks = map[int64]*sync.Mutex{}
+	}
+	lock := s.hookLocks[id]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.hookLocks[id] = lock
+	}
+	return lock
+}
+
 func (s *Server) executeHookRun(b *store.HookBinding, exec *store.HookExecutor, runID int64, branch, commit, ref, repo, event string) {
+	lock := s.hookExecutorLock(exec.ID)
+	lock.Lock()
+	defer lock.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(exec.TimeoutSeconds)*time.Second)
 	defer cancel()
 	fail := func(err error) { _ = s.Store.FinishHookRun(context.Background(), runID, "failed", "", err.Error()) }
@@ -399,7 +422,18 @@ func (s *Server) executeHookRun(b *store.HookBinding, exec *store.HookExecutor, 
 		fail(errors.New("docker engine unavailable"))
 		return
 	}
-	code, out, err := s.Stacks.Engine.Exec(ctx, exec.ContainerName, exec.ScriptPath, env)
+	var code int
+	var out string
+	if exec.StackID > 0 && exec.ServiceName != "" {
+		runnerStack, err := s.Store.GetStack(context.Background(), exec.StackID)
+		if err != nil {
+			fail(err)
+			return
+		}
+		code, out, err = s.Stacks.Engine.ExecService(ctx, runnerStack.Name, exec.ServiceName, exec.ScriptPath, env)
+	} else {
+		code, out, err = s.Stacks.Engine.Exec(ctx, exec.ContainerName, exec.ScriptPath, env)
+	}
 	if err != nil {
 		_ = s.Store.FinishHookRun(context.Background(), runID, "failed", out, err.Error())
 		return

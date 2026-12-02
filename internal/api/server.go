@@ -38,23 +38,25 @@ import (
 )
 
 type Server struct {
-	Config   *config.Runtime
-	Store    *store.Store
-	Auth     *auth.Service
-	Sites    *site.Service
-	Certs    *cert.Service
-	CertJobs *certjob.Service
-	Caddy    *caddy.Manager
-	CaddyCtl *caddy.Controller
-	Alerts   *alerts.Dispatcher
-	Stacks   *stack.Service
-	Logs     *logs.Hub
-	Terminal *terminal.Service
-	Web      http.Handler
-	Logger   *slog.Logger
-	Start    time.Time
-	rateMu   sync.Mutex
-	rates    map[string]*rateBucket
+	Config    *config.Runtime
+	Store     *store.Store
+	Auth      *auth.Service
+	Sites     *site.Service
+	Certs     *cert.Service
+	CertJobs  *certjob.Service
+	Caddy     *caddy.Manager
+	CaddyCtl  *caddy.Controller
+	Alerts    *alerts.Dispatcher
+	Stacks    *stack.Service
+	Logs      *logs.Hub
+	Terminal  *terminal.Service
+	Web       http.Handler
+	Logger    *slog.Logger
+	Start     time.Time
+	rateMu    sync.Mutex
+	rates     map[string]*rateBucket
+	hookMu    sync.Mutex
+	hookLocks map[int64]*sync.Mutex
 }
 
 type rateBucket struct {

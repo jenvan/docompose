@@ -168,9 +168,9 @@ async function doLogout() {
 
       <div v-if="section === 'system'" class="flex-1 space-y-1 p-2">
         <router-link to="/system/tokens" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/tokens' }"><Icon name="key" :size="16" /><span class="text-sm">API Token</span></router-link>
+        <router-link to="/system/executors" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/executors' }"><Icon name="system" :size="16" /><span class="text-sm">执行器</span></router-link>
         <router-link to="/system/alerts" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/alerts' }"><Icon name="bell" :size="16" /><span class="text-sm">告警</span></router-link>
         <router-link to="/system/certificates" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/certificates' }"><Icon name="shield" :size="16" /><span class="text-sm">证书</span></router-link>
-        <router-link to="/system/executors" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/executors' }"><Icon name="system" :size="16" /><span class="text-sm">执行器</span></router-link>
         <router-link to="/system/backup" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/backup' }"><Icon name="system" :size="16" /><span class="text-sm">备份</span></router-link>
         <router-link to="/system/audit" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/audit' }"><Icon name="shield" :size="16" /><span class="text-sm">审计</span></router-link>
         <router-link to="/system/settings" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/settings' }"><Icon name="system" :size="16" /><span class="text-sm">设置</span></router-link>

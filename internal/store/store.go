@@ -282,7 +282,9 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'hook',
-  container_name TEXT NOT NULL,
+  stack_id INTEGER NOT NULL DEFAULT 0,
+  service_name TEXT NOT NULL DEFAULT '',
+  container_name TEXT NOT NULL DEFAULT '',
   script_path TEXT NOT NULL,
   required_params TEXT NOT NULL DEFAULT '',
   timeout_seconds INTEGER NOT NULL DEFAULT 600,
@@ -335,6 +337,12 @@ CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NU
 		return err
 	}
 	if _, err := s.db.Exec(`UPDATE api_tokens SET paused_at = revoked_at WHERE paused_at IS NULL AND revoked_at IS NOT NULL`); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("hook_executors", "stack_id", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("hook_executors", "service_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)`, now()); err != nil {
