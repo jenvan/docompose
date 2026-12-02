@@ -60,7 +60,7 @@ func (s *Store) ListHookExecutors(ctx context.Context) ([]HookExecutor, error) {
 		var e HookExecutor
 		var created, updated string
 		var enabled int
-		if err := rows.Scan(&e.ID, &e.Name, &e.Kind, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated); err != nil {
+		if err := rows.Scan(&e.ID, &e.Name, &e.Kind, &e.StackID, &e.ServiceName, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated); err != nil {
 			return nil, err
 		}
 		e.Enabled = enabled != 0
@@ -75,7 +75,7 @@ func (s *Store) GetHookExecutor(ctx context.Context, id int64) (*HookExecutor, e
 	var e HookExecutor
 	var created, updated string
 	var enabled int
-	err := s.db.QueryRowContext(ctx, `SELECT id,name,kind,stack_id,service_name,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors WHERE id=?`, id).Scan(&e.ID, &e.Name, &e.Kind, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated)
+	err := s.db.QueryRowContext(ctx, `SELECT id,name,kind,stack_id,service_name,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at FROM hook_executors WHERE id=?`, id).Scan(&e.ID, &e.Name, &e.Kind, &e.StackID, &e.ServiceName, &e.ContainerName, &e.ScriptPath, &e.RequiredParams, &e.TimeoutSeconds, &enabled, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
