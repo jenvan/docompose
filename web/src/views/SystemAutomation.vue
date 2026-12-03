@@ -27,6 +27,7 @@ const editWebhookID = ref<number | null>(null)
 const webhookSecret = ref('')
 const runsWebhookID = ref(0)
 const servicesOpen = ref(false)
+const serviceOptions = computed(() => [...new Set([...services.value.map((s) => s.name), ...webhookForm.restart_services])])
 const selectedRunner = computed(() => runners.value.find((r) => r.id === webhookForm.executor_id))
 const requiredKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'config' && p.required).map((p) => p.key))
 const configKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'config'))
@@ -106,7 +107,7 @@ async function removeWebhook(w: Webhook) {
 }
 async function regenerate(w: Webhook) {
   if (!window.confirm('重新生成后旧地址立即失效，继续？')) return
-  try { const data = await api.post<{ webhook: Webhook }>(`/hook-webhooks/${w.id}/regenerate`, {}); webhookSecret.value = data.webhook.secret || ''; editWebhookID.value = w.id; await load(); notice.value = '地址和密钥已重新生成' } catch (err) { error.value = (err as Error).message }
+  try { const data = await api.post<{ webhook: Webhook }>(`/hook-webhooks/${w.id}/regenerate`, {}); webhookSecret.value = data.webhook.secret || ''; editWebhookID.value = w.id; const i = webhooks.value.findIndex((x) => x.id === w.id); if (i >= 0) webhooks.value[i] = data.webhook; notice.value = '地址和密钥已重新生成' } catch (err) { error.value = (err as Error).message }
 }
 async function loadRuns(w: Webhook) { try { runsWebhookID.value = w.id; runs.value = (await api.get<{ runs: Run[] }>(`/hook-webhooks/${w.id}/runs`)).runs || [] } catch { runs.value = [] } }
 function copy(v: string) { navigator.clipboard.writeText(v).then(() => notice.value = '已复制').catch(() => error.value = '复制失败') }
@@ -175,7 +176,7 @@ onMounted(load)
     <template v-else>
       <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
       <section class="card self-start p-5 xl:sticky xl:top-4">
-        <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2><button v-if="editWebhookID" class="btn-ghost" @click="resetWebhook">取消编辑</button></div>
+        <h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveWebhook">
           <label class="block"><span class="label">名称</span><input v-model="webhookForm.name" class="input" placeholder="demo-main" required /></label>
           <label class="block"><span class="label">Runner</span><select v-model.number="webhookForm.executor_id" class="input" required><option :value="0">选择 Runner</option><option v-for="r in runners.filter(x => x.enabled)" :key="r.id" :value="r.id">{{ r.name }} · {{ r.kind }}</option></select></label>
@@ -183,7 +184,7 @@ onMounted(load)
           <div class="relative block lg:col-span-2">
             <span class="label">重启 service</span>
             <button type="button" class="input flex items-center justify-between text-left text-xs" @click="servicesOpen = !servicesOpen"><span class="truncate">{{ webhookForm.restart_services.length ? webhookForm.restart_services.join(', ') : '选择 service' }}</span><span class="text-zinc-500">▾</span></button>
-            <div v-if="servicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl"><label v-for="s in services" :key="s.name" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="webhookForm.restart_services" type="checkbox" :value="s.name" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="servicesOpen = false" /> {{ s.name }}</label><button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="webhookForm.restart_services = []">清空选择</button><p v-if="!services.length" class="px-2 py-1 text-xs text-zinc-500">先选择目标应用</p></div>
+            <div v-if="servicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl"><p class="px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-600">应用 · {{ appName(webhookForm.stack_id) }}</p><label v-for="s in serviceOptions" :key="s" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="webhookForm.restart_services" type="checkbox" :value="s" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="servicesOpen = false" /> {{ s }}</label><button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="webhookForm.restart_services = []">清空选择</button><p v-if="!serviceOptions.length" class="px-2 py-1 text-xs text-zinc-500">先选择目标应用</p></div>
           </div>
           <div v-for="p in configKeys" :key="p.key" class="block"><span class="label">{{ p.key }}<span v-if="p.description" class="ml-2 text-[10px] normal-case tracking-normal text-zinc-500">{{ p.description }}</span></span><input v-model="webhookForm.params[p.key]" class="input font-mono text-xs" :required="p.required" :placeholder="p.default" /></div>
           <div v-if="requestKeys.length" class="rounded-lg border border-edge bg-black/10 p-3 lg:col-span-2"><p class="text-[10px] text-zinc-500">请求参数（由 webhook payload 提取）</p><div class="mt-1 flex flex-wrap gap-2"><span v-for="p in requestKeys" :key="p.key" class="chip font-mono">{{ p.key }} ← {{ p.from }}</span></div></div>
@@ -198,10 +199,10 @@ onMounted(load)
         <div v-else class="divide-y divide-edge">
           <div v-for="w in webhooks" :key="w.id" class="px-4 py-4">
             <div class="flex flex-wrap items-center gap-3">
-              <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><span class="text-sm text-white">{{ w.name }}</span><span class="chip">{{ appName(w.stack_id) }}</span><span class="chip">{{ runnerName(w.executor_id) }}</span><span class="chip" :class="w.enabled ? 'border-emerald-900/60 text-emerald-300' : ''">{{ w.enabled ? '启用' : '停用' }}</span><span class="chip" :class="w.verify_signature ? '' : 'border-amber-900/60 text-amber-300'">{{ w.verify_signature ? '签名校验' : '无签名校验' }}</span></div><p class="mt-1 truncate font-mono text-[10px] text-zinc-500">重启 {{ w.restart_services.join(', ') || '无' }} · 参数 {{ Object.keys(w.params).length }} 个</p><div class="mt-2 flex flex-wrap gap-1"><input :value="fullURL(w.webhook_url)" readonly class="input max-w-xl font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copy(fullURL(w.webhook_url))">复制 URL</button><button class="btn-ghost !px-2 !py-1 text-xs" @click="regenerate(w)">重新生成</button><button class="btn-ghost !px-2 !py-1 text-xs" @click="loadRuns(w)">执行记录</button></div></div>
+              <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><span class="text-sm text-white">{{ w.name }}</span><span class="chip">{{ appName(w.stack_id) }}</span><span class="chip">{{ runnerName(w.executor_id) }}</span><span class="chip" :class="w.enabled ? 'border-emerald-900/60 text-emerald-300' : ''">{{ w.enabled ? '启用' : '停用' }}</span><span class="chip" :class="w.verify_signature ? '' : 'border-amber-900/60 text-amber-300'">{{ w.verify_signature ? '签名校验' : '无签名校验' }}</span></div><p class="mt-1 truncate font-mono text-[10px] text-zinc-500">重启 {{ w.restart_services.join(', ') || '无' }} · 参数 {{ Object.keys(w.params).length }} 个</p><div class="mt-2 flex flex-wrap gap-1"><input :value="fullURL(w.webhook_url)" readonly class="input max-w-xl font-mono text-[10px]" /><button class="btn-ghost shrink-0 whitespace-nowrap !px-2 !py-1 text-xs" @click="copy(fullURL(w.webhook_url))">复制 URL</button><button class="btn-ghost !px-2 !py-1 text-xs" @click="regenerate(w)">重新生成</button><button class="btn-ghost !px-2 !py-1 text-xs" @click="loadRuns(w)">执行记录</button></div></div>
               <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="editWebhook(w)">编辑</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="removeWebhook(w)">删除</button>
             </div>
-            <div v-if="webhookSecret && editWebhookID === w.id" class="mt-2 rounded-lg border border-amber-900/60 bg-amber-950/20 p-2"><p class="text-[10px] text-amber-200">Secret 只显示一次：</p><div class="mt-1 flex gap-1"><input :value="webhookSecret" readonly class="input font-mono text-[10px]" /><button class="btn-ghost !px-2 !py-1 text-xs" @click="copy(webhookSecret)">复制</button></div></div>
+            <div v-if="webhookSecret && editWebhookID === w.id" class="mt-2 rounded-lg border border-amber-900/60 bg-amber-950/20 p-2"><p class="text-[10px] text-amber-200">Secret 只显示一次：</p><div class="mt-1 flex gap-1"><input :value="webhookSecret" readonly class="input font-mono text-[10px]" /><button class="btn-ghost shrink-0 whitespace-nowrap !px-2 !py-1 text-xs" @click="copy(webhookSecret)">复制</button></div></div>
             <div v-if="runs.length && runsWebhookID === w.id" class="mt-2 space-y-1 border-t border-edge pt-2"><p v-for="r in runs.slice(0, 3)" :key="r.id" class="text-[10px]" :class="r.status === 'succeeded' ? 'text-emerald-300' : r.status === 'skipped' ? 'text-zinc-500' : 'text-red-300'">{{ r.status }} · {{ r.branch || '—' }} · {{ r.commit?.slice(0, 8) || '—' }}<span v-if="r.error"> · {{ r.error }}</span></p></div>
           </div>
         </div>
