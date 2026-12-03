@@ -133,6 +133,7 @@ type hookWebhookView struct {
 	BranchFilter    string            `json:"branch_filter"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
+	VerifySignature bool              `json:"verify_signature"`
 	Enabled         bool              `json:"enabled"`
 	WebhookURL      string            `json:"webhook_url"`
 	Secret          string            `json:"secret,omitempty"`
@@ -150,7 +151,7 @@ func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhoo
 	if services == nil {
 		services = []string{}
 	}
-	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, RestartServices: services, Params: params, Enabled: w.Enabled}
+	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
 	if token != "" {
 		v.WebhookURL = "/api/v1/hooks/" + token
 	}
@@ -182,6 +183,7 @@ type hookWebhookInput struct {
 	BranchFilter    string            `json:"branch_filter"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
+	VerifySignature *bool             `json:"verify_signature"`
 	Enabled         bool              `json:"enabled"`
 }
 
@@ -211,7 +213,11 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsJSON, _ := json.Marshal(in.Params)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
-	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), Enabled: in.Enabled})
+	verify := true
+	if in.VerifySignature != nil {
+		verify = *in.VerifySignature
+	}
+	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), VerifySignature: verify, Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_create_failed", err.Error())
 		return
@@ -239,6 +245,9 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
 	old.Name, old.StackID, old.ExecutorID, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, string(services), paramsEnc, in.Enabled
+	if in.VerifySignature != nil {
+		old.VerifySignature = *in.VerifySignature
+	}
 	if err := s.Store.UpdateHookWebhook(r.Context(), *old); err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_update_failed", err.Error())
 		return

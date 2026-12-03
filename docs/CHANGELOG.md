@@ -6,6 +6,11 @@
 
 ### Added
 
+- Webhook 可选择是否校验 HMAC；默认开启，关闭时仅依赖不可猜测 URL。
+- Webhook 重启 service 改为下拉多选。
+
+### Added
+
 - 系统新增“执行器”：注册 Hook/Build Runner 容器、固定脚本和必填参数。
 - 应用概览可绑定执行器、生成/重新生成 Webhook URL 和 HMAC secret，选择重启 service；`.hook.env` 作为参数文件可在编排页编辑。
 - Webhook 支持固定脚本 Docker exec、分支过滤、GitHub HMAC/通用时间戳 HMAC、执行记录。

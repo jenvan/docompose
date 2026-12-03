@@ -302,6 +302,7 @@ CREATE TABLE IF NOT EXISTS hook_bindings (
   secret_enc TEXT NOT NULL DEFAULT '',
   token_enc TEXT NOT NULL DEFAULT '',
   token_hash TEXT NOT NULL DEFAULT '',
+  verify_signature INTEGER NOT NULL DEFAULT 1,
   enabled INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -318,6 +319,7 @@ CREATE TABLE IF NOT EXISTS hook_webhooks (
   secret_enc TEXT NOT NULL DEFAULT '',
   token_enc TEXT NOT NULL DEFAULT '',
   token_hash TEXT NOT NULL DEFAULT '',
+  verify_signature INTEGER NOT NULL DEFAULT 1,
   enabled INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -373,6 +375,9 @@ CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NU
 		return err
 	}
 	if err := s.ensureColumn("hook_executors", "service_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("hook_webhooks", "verify_signature", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)`, now()); err != nil {
