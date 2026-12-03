@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
 
 type HookParam = { key: string; source: string; type: string; required: boolean; default: string; values: any; from: string; description: string }
-type Runner = { id: number; name: string; kind: string; stack_id: number; service_name: string; script_path: string; required_params: string; params: HookParam[]; timeout_seconds: number; enabled: boolean }
+type Runner = { id: number; name: string; stack_id: number; service_name: string; script_path: string; required_params: string; params: HookParam[]; timeout_seconds: number; enabled: boolean }
 type Stack = { id: number; name: string }
 type Service = { name: string }
 type Webhook = { id: number; name: string; stack_id: number; executor_id: number; restart_services: string[]; params: Record<string, string>; verify_signature: boolean; enabled: boolean; webhook_url: string; secret?: string }
@@ -19,7 +19,7 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 
-const runnerForm = reactive({ name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [] as HookParam[], timeout_seconds: 600, enabled: true })
+const runnerForm = reactive({ name: '', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [] as HookParam[], timeout_seconds: 600, enabled: true })
 const editRunnerID = ref<number | null>(null)
 
 const webhookForm = reactive({ name: '', stack_id: 0, executor_id: 0, restart_services: [] as string[], params: {} as Record<string, string>, verify_signature: true, enabled: true })
@@ -48,27 +48,29 @@ async function load() {
     webhooks.value = w.webhooks || []
   } catch (err) { error.value = (err as Error).message }
 }
-async function loadServices(stackID: number) {
+async function loadServices(stackID: number, preserve?: string) {
   services.value = []
   if (!stackID) return
   try { services.value = (await api.get<{ services: Service[] }>(`/stacks/${stackID}/services`)).services || [] } catch { services.value = [] }
+  if (preserve) runnerForm.service_name = preserve
+  else if (!runnerForm.service_name && services.value.length) runnerForm.service_name = services.value[0].name
 }
 function addParam() { runnerForm.params.push({ key: '', source: 'config', type: 'string', required: true, default: '', values: '', from: '', description: '' }) }
 
 function resetRunner() {
   editRunnerID.value = null
-  Object.assign(runnerForm, { name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [], timeout_seconds: 600, enabled: true })
+  Object.assign(runnerForm, { name: '', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [], timeout_seconds: 600, enabled: true })
   services.value = []
 }
 async function editRunner(e: Runner) {
   editRunnerID.value = e.id
   Object.assign(runnerForm, e, { params: (e.params || []).map((p) => ({ ...p, values: (p.values || []).join(', ') })) })
-  await loadServices(e.stack_id)
+  await loadServices(e.stack_id, e.service_name)
 }
 async function saveRunner() {
   error.value = ''; notice.value = ''; saving.value = true
   try {
-    const payload = { ...runnerForm, required_params: '', params: runnerForm.params.map((p) => ({ ...p, values: String(p.values || '').split(',').map((v) => v.trim()).filter(Boolean) })) }
+    const payload = { ...runnerForm, kind: 'hook', required_params: '', params: runnerForm.params.map((p) => ({ ...p, values: String(p.values || '').split(',').map((v) => v.trim()).filter(Boolean) })) }
     if (editRunnerID.value) await api.put(`/hook-executors/${editRunnerID.value}`, payload)
     else await api.post('/hook-executors', payload)
     notice.value = 'Runner 已保存'; resetRunner(); await load()
@@ -132,15 +134,13 @@ onMounted(load)
     <template v-if="tab === 'runners'">
       <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
       <section class="card self-start p-5 xl:sticky xl:top-4">
-        <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editRunnerID ? '编辑 Runner' : '新建 Runner' }}</h2><button v-if="editRunnerID" class="btn-ghost" @click="resetRunner">取消编辑</button></div>
+        <h2 class="text-sm font-medium text-white">{{ editRunnerID ? '编辑 Runner' : '新建 Runner' }}</h2>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveRunner">
           <label class="block"><span class="label">名称</span><input v-model="runnerForm.name" class="input" placeholder="php-runner" required /></label>
-          <label class="block"><span class="label">类型</span><select v-model="runnerForm.kind" class="input"><option value="hook">Hook Runner</option><option value="build">Build Runner</option></select></label>
           <label class="block"><span class="label">应用</span><select v-model.number="runnerForm.stack_id" class="input" required @change="loadServices(runnerForm.stack_id)"><option :value="0">选择应用</option><option v-for="s in stacks" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
           <label class="block"><span class="label">服务</span><select v-model="runnerForm.service_name" class="input" required :disabled="!runnerForm.stack_id"><option value="">选择 service</option><option v-for="s in services" :key="s.name" :value="s.name">{{ s.name }}</option></select></label>
           <label class="block"><span class="label">固定脚本路径</span><input v-model="runnerForm.script_path" class="input font-mono" placeholder="/opt/hooks/php-deploy.sh" required /></label>
           <label class="block"><span class="label">超时（秒）</span><input v-model.number="runnerForm.timeout_seconds" type="number" min="10" max="3600" class="input font-mono" /></label>
-          <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="runnerForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label>
           <div class="lg:col-span-2">
             <div class="flex items-center justify-between"><span class="label">参数定义</span><button type="button" class="text-xs text-accent" @click="addParam">+ 添加参数</button></div>
             <div v-for="(p, i) in runnerForm.params" :key="i" class="mt-2 grid gap-2 rounded-lg border border-edge p-2 sm:grid-cols-[1fr_0.7fr_0.7fr_0.7fr_auto]">
@@ -156,7 +156,7 @@ onMounted(load)
             </div>
             <p class="mt-2 text-[10px] text-zinc-500">配置参数由 Webhook 创建时填写；请求参数由 webhook payload 的 JSON path 自动提取。</p>
           </div>
-          <div class="flex justify-end lg:col-span-2"><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存 Runner' }}</button></div>
+          <div class="flex items-center justify-between lg:col-span-2"><label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="runnerForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存 Runner' }}</button></div>
         </form>
         <p class="mt-3 text-[10px] text-zinc-500">Runner 容器由用户预先创建并挂载代码目录；Docompose 只执行固定脚本，不执行 webhook 传入的命令。同一 Runner 串行执行。代码库/分支等约束请作为必填参数（如 REPO、BRANCH）定义，由脚本自行校验。</p>
       </section>
@@ -165,7 +165,7 @@ onMounted(load)
         <div v-if="!runners.length" class="px-4 py-10 text-center text-sm text-zinc-500">还没有 Runner</div>
         <div v-else class="divide-y divide-edge">
           <div v-for="r in runners" :key="r.id" class="flex flex-wrap items-center gap-3 px-4 py-4">
-            <div class="min-w-0 flex-1"><div class="flex items-center gap-2"><span class="text-sm text-white">{{ r.name }}</span><span class="chip">{{ r.kind }}</span><span class="chip">{{ appName(r.stack_id) }} / {{ r.service_name }}</span></div><p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ r.script_path }}</p><p class="mt-0.5 text-[10px] text-zinc-600">必填参数：{{ r.required_params || '无' }} · 超时 {{ r.timeout_seconds }}s</p></div>
+            <div class="min-w-0 flex-1"><div class="flex items-center gap-2"><span class="text-sm text-white">{{ r.name }}</span><span class="chip">{{ appName(r.stack_id) }} / {{ r.service_name }}</span></div><p class="mt-1 truncate font-mono text-[10px] text-zinc-500">{{ r.script_path }}</p><p class="mt-0.5 text-[10px] text-zinc-600">必填参数：{{ r.required_params || '无' }} · 超时 {{ r.timeout_seconds }}s</p></div>
             <button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="editRunner(r)">编辑</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="removeRunner(r)">删除</button>
           </div>
         </div>
@@ -179,7 +179,7 @@ onMounted(load)
         <h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveWebhook">
           <label class="block"><span class="label">名称</span><input v-model="webhookForm.name" class="input" placeholder="demo-main" required /></label>
-          <label class="block"><span class="label">Runner</span><select v-model.number="webhookForm.executor_id" class="input" required><option :value="0">选择 Runner</option><option v-for="r in runners.filter(x => x.enabled)" :key="r.id" :value="r.id">{{ r.name }} · {{ r.kind }}</option></select></label>
+          <label class="block"><span class="label">Runner</span><select v-model.number="webhookForm.executor_id" class="input" required><option :value="0">选择 Runner</option><option v-for="r in runners.filter(x => x.enabled)" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
           <label class="block"><span class="label">目标应用</span><select v-model.number="webhookForm.stack_id" class="input" required @change="loadServices(webhookForm.stack_id)"><option :value="0">选择应用</option><option v-for="s in stacks" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
           <div class="relative block lg:col-span-2">
             <span class="label">重启 service</span>
