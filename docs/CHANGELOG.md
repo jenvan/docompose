@@ -6,6 +6,10 @@
 
 ### Added
 
+- Runner 参数支持 schema：配置参数/请求参数、类型、必填、默认值、枚举和 JSON path 提取；Webhook 表单按 schema 渲染。
+
+### Added
+
 - Webhook 可选择是否校验 HMAC；默认开启，关闭时仅依赖不可猜测 URL。
 - Webhook 重启 service 改为下拉多选。
 

@@ -28,15 +28,45 @@ func randomToken(n int) string {
 }
 func tokenHash(v string) string { sum := sha256.Sum256([]byte(v)); return hex.EncodeToString(sum[:]) }
 
+type hookParam struct {
+	Key         string   `json:"key"`
+	Source      string   `json:"source"`
+	Type        string   `json:"type"`
+	Required    bool     `json:"required"`
+	Default     string   `json:"default"`
+	Values      []string `json:"values"`
+	From        string   `json:"from"`
+	Description string   `json:"description"`
+}
+
+type hookExecutorView struct {
+	store.HookExecutor
+	Params []hookParam `json:"params"`
+}
+
+func executorView(e store.HookExecutor) hookExecutorView {
+	params := []hookParam{}
+	if strings.TrimSpace(e.ParamsSchema) != "" {
+		_ = json.Unmarshal([]byte(e.ParamsSchema), &params)
+	}
+	if len(params) == 0 && strings.TrimSpace(e.RequiredParams) != "" {
+		for _, k := range splitCSV(e.RequiredParams) {
+			params = append(params, hookParam{Key: k, Source: "config", Type: "string", Required: true})
+		}
+	}
+	return hookExecutorView{HookExecutor: e, Params: params}
+}
+
 type hookExecutorInput struct {
-	Name           string `json:"name"`
-	Kind           string `json:"kind"`
-	StackID        int64  `json:"stack_id"`
-	ServiceName    string `json:"service_name"`
-	ScriptPath     string `json:"script_path"`
-	RequiredParams string `json:"required_params"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-	Enabled        bool   `json:"enabled"`
+	Name           string      `json:"name"`
+	Kind           string      `json:"kind"`
+	StackID        int64       `json:"stack_id"`
+	ServiceName    string      `json:"service_name"`
+	ScriptPath     string      `json:"script_path"`
+	RequiredParams string      `json:"required_params"`
+	Params         []hookParam `json:"params"`
+	TimeoutSeconds int         `json:"timeout_seconds"`
+	Enabled        bool        `json:"enabled"`
 }
 
 func (in *hookExecutorInput) validate() error {
@@ -66,7 +96,11 @@ func (s *Server) handleListHookExecutors(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "runner_list_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"executors": list})
+	out := make([]hookExecutorView, 0, len(list))
+	for _, e := range list {
+		out = append(out, executorView(e))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"executors": out})
 }
 func (s *Server) handleCreateHookExecutor(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
@@ -80,12 +114,13 @@ func (s *Server) handleCreateHookExecutor(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_runner", err.Error())
 		return
 	}
-	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
+	paramsJSON, _ := json.Marshal(in.Params)
+	e, err := s.Store.CreateHookExecutor(r.Context(), store.HookExecutor{Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, ParamsSchema: string(paramsJSON), TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "runner_create_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"executor": e})
+	writeJSON(w, http.StatusCreated, map[string]any{"executor": executorView(*e)})
 }
 func (s *Server) handleUpdateHookExecutor(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
@@ -103,7 +138,8 @@ func (s *Server) handleUpdateHookExecutor(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_runner", err.Error())
 		return
 	}
-	if err := s.Store.UpdateHookExecutor(r.Context(), store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}); err != nil {
+	paramsJSON, _ := json.Marshal(in.Params)
+	if err := s.Store.UpdateHookExecutor(r.Context(), store.HookExecutor{ID: id, Name: in.Name, Kind: in.Kind, StackID: in.StackID, ServiceName: in.ServiceName, ScriptPath: in.ScriptPath, RequiredParams: in.RequiredParams, ParamsSchema: string(paramsJSON), TimeoutSeconds: in.TimeoutSeconds, Enabled: in.Enabled}); err != nil {
 		writeError(w, http.StatusInternalServerError, "runner_update_failed", err.Error())
 		return
 	}
@@ -335,13 +371,18 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "runner_unavailable", "runner unavailable")
 		return
 	}
+	reqParams, err := extractRequestParams(exec, body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_payload", err.Error())
+		return
+	}
 	run, err := s.Store.CreateHookWebhookRun(r.Context(), wb.ID, branch, commit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "run_create_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
-	go s.executeHookRun(wb, exec, run.ID, branch, commit, ref, repo, event)
+	go s.executeHookRun(wb, exec, run.ID, branch, commit, ref, repo, event, reqParams)
 }
 
 func verifyHookSignature(r *http.Request, body []byte, secretText string) bool {
@@ -412,7 +453,7 @@ func (s *Server) hookRunnerLock(id int64) *sync.Mutex {
 	}
 	return lock
 }
-func (s *Server) executeHookRun(wb *store.HookWebhook, exec *store.HookExecutor, runID int64, branch, commit, ref, repo, event string) {
+func (s *Server) executeHookRun(wb *store.HookWebhook, exec *store.HookExecutor, runID int64, branch, commit, ref, repo, event string, reqParams map[string]string) {
 	lock := s.hookRunnerLock(exec.ID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -430,7 +471,14 @@ func (s *Server) executeHookRun(wb *store.HookWebhook, exec *store.HookExecutor,
 	if plain, err := secret.Decrypt(s.Auth.SecretKey, wb.ParamsEnc); err == nil {
 		_ = json.Unmarshal([]byte(plain), &params)
 	}
-	env, err := hookEnv(params, exec.RequiredParams, stack, wb.ID, branch, commit, ref, repo, event)
+	for k, v := range reqParams {
+		params[k] = v
+	}
+	if err := validateConfigParams(exec, params); err != nil {
+		fail(err)
+		return
+	}
+	env, err := hookEnv(params, stack, wb.ID, branch, commit, ref, repo, event)
 	if err != nil {
 		fail(err)
 		return
@@ -470,16 +518,11 @@ func runnerProject(ctx context.Context, s *Server, exec *store.HookExecutor) str
 	}
 	return ""
 }
-func hookEnv(params map[string]string, required string, st *store.Stack, webhookID int64, branch, commit, ref, repo, event string) ([]string, error) {
+func hookEnv(params map[string]string, st *store.Stack, webhookID int64, branch, commit, ref, repo, event string) ([]string, error) {
 	values := map[string]string{}
 	for k, v := range params {
 		if !strings.HasPrefix(k, "DOCOMPOSE_") {
 			values[k] = v
-		}
-	}
-	for _, key := range splitCSV(required) {
-		if values[key] == "" {
-			return nil, fmt.Errorf("missing required parameter %s", key)
 		}
 	}
 	values["DOCOMPOSE_APP_ID"] = strconv.FormatInt(st.ID, 10)
@@ -502,13 +545,80 @@ func hookEnv(params map[string]string, required string, st *store.Stack, webhook
 	}
 	return env, nil
 }
-func checkRequiredParams(required string, params map[string]string) error {
-	for _, key := range splitCSV(required) {
-		if strings.TrimSpace(params[key]) == "" {
-			return fmt.Errorf("missing required parameter %s", key)
+func executorSchema(e *store.HookExecutor) []hookParam {
+	params := []hookParam{}
+	if strings.TrimSpace(e.ParamsSchema) != "" {
+		_ = json.Unmarshal([]byte(e.ParamsSchema), &params)
+	}
+	if len(params) == 0 && strings.TrimSpace(e.RequiredParams) != "" {
+		for _, k := range splitCSV(e.RequiredParams) {
+			params = append(params, hookParam{Key: k, Source: "config", Type: "string", Required: true})
+		}
+	}
+	return params
+}
+
+func validateConfigParams(e *store.HookExecutor, params map[string]string) error {
+	for _, p := range executorSchema(e) {
+		if p.Source != "config" {
+			continue
+		}
+		v := strings.TrimSpace(params[p.Key])
+		if v == "" {
+			v = p.Default
+		}
+		if p.Required && v == "" {
+			return fmt.Errorf("missing required parameter %s", p.Key)
+		}
+		if len(p.Values) > 0 && v != "" && !containsValue(p.Values, v) {
+			return fmt.Errorf("parameter %s must be one of %s", p.Key, strings.Join(p.Values, ", "))
 		}
 	}
 	return nil
+}
+
+func extractRequestParams(e *store.HookExecutor, body []byte) (map[string]string, error) {
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("invalid JSON payload")
+	}
+	out := map[string]string{}
+	for _, p := range executorSchema(e) {
+		if p.Source != "request" {
+			continue
+		}
+		if v, ok := jsonPath(payload, p.From); ok {
+			out[p.Key] = fmt.Sprint(v)
+		}
+		if p.Required && strings.TrimSpace(out[p.Key]) == "" {
+			return nil, fmt.Errorf("payload missing required parameter %s", p.Key)
+		}
+	}
+	return out, nil
+}
+
+func jsonPath(v any, path string) (any, bool) {
+	cur := v
+	for _, part := range strings.Split(path, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		cur, ok = m[part]
+		if !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+func containsValue(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 func splitCSV(v string) []string {

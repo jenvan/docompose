@@ -287,6 +287,7 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
   container_name TEXT NOT NULL DEFAULT '',
   script_path TEXT NOT NULL,
   required_params TEXT NOT NULL DEFAULT '',
+  params_schema TEXT NOT NULL DEFAULT '[]',
   timeout_seconds INTEGER NOT NULL DEFAULT 600,
   enabled INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
@@ -375,6 +376,9 @@ CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NU
 		return err
 	}
 	if err := s.ensureColumn("hook_executors", "service_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("hook_executors", "params_schema", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("hook_webhooks", "verify_signature", "INTEGER NOT NULL DEFAULT 1"); err != nil {

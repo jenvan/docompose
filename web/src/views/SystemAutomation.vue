@@ -2,7 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
 
-type Runner = { id: number; name: string; kind: string; stack_id: number; service_name: string; script_path: string; required_params: string; timeout_seconds: number; enabled: boolean }
+type HookParam = { key: string; source: string; type: string; required: boolean; default: string; values: any; from: string; description: string }
+type Runner = { id: number; name: string; kind: string; stack_id: number; service_name: string; script_path: string; required_params: string; params: HookParam[]; timeout_seconds: number; enabled: boolean }
 type Stack = { id: number; name: string }
 type Service = { name: string }
 type Webhook = { id: number; name: string; stack_id: number; executor_id: number; restart_services: string[]; params: Record<string, string>; verify_signature: boolean; enabled: boolean; webhook_url: string; secret?: string }
@@ -18,7 +19,7 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 
-const runnerForm = reactive({ name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', timeout_seconds: 600, enabled: true })
+const runnerForm = reactive({ name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [] as HookParam[], timeout_seconds: 600, enabled: true })
 const editRunnerID = ref<number | null>(null)
 
 const webhookForm = reactive({ name: '', stack_id: 0, executor_id: 0, restart_services: [] as string[], params: {} as Record<string, string>, verify_signature: true, enabled: true })
@@ -26,10 +27,10 @@ const editWebhookID = ref<number | null>(null)
 const webhookSecret = ref('')
 const runsWebhookID = ref(0)
 const servicesOpen = ref(false)
-const requiredKeys = computed(() => {
-  const runner = runners.value.find((r) => r.id === webhookForm.executor_id)
-  return (runner?.required_params || '').split(',').map((x) => x.trim()).filter(Boolean)
-})
+const selectedRunner = computed(() => runners.value.find((r) => r.id === webhookForm.executor_id))
+const requiredKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'config' && p.required).map((p) => p.key))
+const configKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'config'))
+const requestKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'request'))
 function appName(id: number) { return stacks.value.find((s) => s.id === id)?.name || `#${id}` }
 function runnerName(id: number) { return runners.value.find((r) => r.id === id)?.name || `#${id}` }
 
@@ -51,21 +52,24 @@ async function loadServices(stackID: number) {
   if (!stackID) return
   try { services.value = (await api.get<{ services: Service[] }>(`/stacks/${stackID}/services`)).services || [] } catch { services.value = [] }
 }
+function addParam() { runnerForm.params.push({ key: '', source: 'config', type: 'string', required: true, default: '', values: '', from: '', description: '' }) }
+
 function resetRunner() {
   editRunnerID.value = null
-  Object.assign(runnerForm, { name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', timeout_seconds: 600, enabled: true })
+  Object.assign(runnerForm, { name: '', kind: 'hook', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [], timeout_seconds: 600, enabled: true })
   services.value = []
 }
 async function editRunner(e: Runner) {
   editRunnerID.value = e.id
-  Object.assign(runnerForm, e)
+  Object.assign(runnerForm, e, { params: (e.params || []).map((p) => ({ ...p, values: (p.values || []).join(', ') })) })
   await loadServices(e.stack_id)
 }
 async function saveRunner() {
   error.value = ''; notice.value = ''; saving.value = true
   try {
-    if (editRunnerID.value) await api.put(`/hook-executors/${editRunnerID.value}`, runnerForm)
-    else await api.post('/hook-executors', runnerForm)
+    const payload = { ...runnerForm, required_params: '', params: runnerForm.params.map((p) => ({ ...p, values: String(p.values || '').split(',').map((v) => v.trim()).filter(Boolean) })) }
+    if (editRunnerID.value) await api.put(`/hook-executors/${editRunnerID.value}`, payload)
+    else await api.post('/hook-executors', payload)
     notice.value = 'Runner 已保存'; resetRunner(); await load()
   } catch (err) { error.value = (err as Error).message } finally { saving.value = false }
 }
@@ -134,9 +138,23 @@ onMounted(load)
           <label class="block"><span class="label">应用</span><select v-model.number="runnerForm.stack_id" class="input" required @change="loadServices(runnerForm.stack_id)"><option :value="0">选择应用</option><option v-for="s in stacks" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
           <label class="block"><span class="label">服务</span><select v-model="runnerForm.service_name" class="input" required :disabled="!runnerForm.stack_id"><option value="">选择 service</option><option v-for="s in services" :key="s.name" :value="s.name">{{ s.name }}</option></select></label>
           <label class="block"><span class="label">固定脚本路径</span><input v-model="runnerForm.script_path" class="input font-mono" placeholder="/opt/hooks/php-deploy.sh" required /></label>
-          <label class="block"><span class="label">必填参数（逗号分隔）</span><input v-model="runnerForm.required_params" class="input font-mono" placeholder="APP_DIR,COMPOSER_MODE" /></label>
           <label class="block"><span class="label">超时（秒）</span><input v-model.number="runnerForm.timeout_seconds" type="number" min="10" max="3600" class="input font-mono" /></label>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="runnerForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用</label>
+          <div class="lg:col-span-2">
+            <div class="flex items-center justify-between"><span class="label">参数定义</span><button type="button" class="text-xs text-accent" @click="addParam">+ 添加参数</button></div>
+            <div v-for="(p, i) in runnerForm.params" :key="i" class="mt-2 grid gap-2 rounded-lg border border-edge p-2 sm:grid-cols-[1fr_0.7fr_0.7fr_0.7fr_auto]">
+              <input v-model="p.key" class="input !py-1.5 font-mono text-xs" placeholder="KEY" />
+              <select v-model="p.source" class="input !py-1.5 text-xs"><option value="config">配置参数</option><option value="request">请求参数</option></select>
+              <select v-model="p.type" class="input !py-1.5 text-xs"><option value="string">string</option><option value="number">number</option><option value="bool">bool</option><option value="enum">enum</option></select>
+              <input v-model="p.from" class="input !py-1.5 font-mono text-xs" :placeholder="p.source === 'request' ? 'JSON path，如 repository.full_name' : '配置参数无需 from'" :disabled="p.source === 'config'" />
+              <button type="button" class="text-xs text-zinc-500" @click="runnerForm.params.splice(i, 1)">×</button>
+              <input v-model="p.default" class="input !py-1.5 font-mono text-xs" placeholder="默认值（可空）" />
+              <input v-model="p.values" class="input !py-1.5 font-mono text-xs" placeholder="枚举值，逗号分隔" :disabled="p.type !== 'enum'" />
+              <label class="flex items-center gap-1 text-[10px] text-zinc-400"><input v-model="p.required" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 必填</label>
+              <input v-model="p.description" class="input !py-1.5 text-xs sm:col-span-2" placeholder="说明" />
+            </div>
+            <p class="mt-2 text-[10px] text-zinc-500">配置参数由 Webhook 创建时填写；请求参数由 webhook payload 的 JSON path 自动提取。</p>
+          </div>
           <div class="flex justify-end lg:col-span-2"><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存 Runner' }}</button></div>
         </form>
         <p class="mt-3 text-[10px] text-zinc-500">Runner 容器由用户预先创建并挂载代码目录；Docompose 只执行固定脚本，不执行 webhook 传入的命令。同一 Runner 串行执行。代码库/分支等约束请作为必填参数（如 REPO、BRANCH）定义，由脚本自行校验。</p>
@@ -165,9 +183,10 @@ onMounted(load)
           <div class="relative block lg:col-span-2">
             <span class="label">重启 service</span>
             <button type="button" class="input flex items-center justify-between text-left text-xs" @click="servicesOpen = !servicesOpen"><span class="truncate">{{ webhookForm.restart_services.length ? webhookForm.restart_services.join(', ') : '选择 service' }}</span><span class="text-zinc-500">▾</span></button>
-            <div v-if="servicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl"><label v-for="s in services" :key="s.name" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="webhookForm.restart_services" type="checkbox" :value="s.name" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> {{ s.name }}</label><button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="webhookForm.restart_services = []">清空选择</button><p v-if="!services.length" class="px-2 py-1 text-xs text-zinc-500">先选择目标应用</p></div>
+            <div v-if="servicesOpen" class="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-edge bg-ink p-2 shadow-xl"><label v-for="s in services" :key="s.name" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input v-model="webhookForm.restart_services" type="checkbox" :value="s.name" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="servicesOpen = false" /> {{ s.name }}</label><button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="webhookForm.restart_services = []">清空选择</button><p v-if="!services.length" class="px-2 py-1 text-xs text-zinc-500">先选择目标应用</p></div>
           </div>
-          <div v-for="key in requiredKeys" :key="key" class="block"><span class="label">{{ key }}</span><input v-model="webhookForm.params[key]" class="input font-mono text-xs" :required="true" /></div>
+          <div v-for="p in configKeys" :key="p.key" class="block"><span class="label">{{ p.key }}<span v-if="p.description" class="ml-2 text-[10px] normal-case tracking-normal text-zinc-500">{{ p.description }}</span></span><input v-model="webhookForm.params[p.key]" class="input font-mono text-xs" :required="p.required" :placeholder="p.default" /></div>
+          <div v-if="requestKeys.length" class="rounded-lg border border-edge bg-black/10 p-3 lg:col-span-2"><p class="text-[10px] text-zinc-500">请求参数（由 webhook payload 提取）</p><div class="mt-1 flex flex-wrap gap-2"><span v-for="p in requestKeys" :key="p.key" class="chip font-mono">{{ p.key }} ← {{ p.from }}</span></div></div>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="webhookForm.verify_signature" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 校验 HMAC 签名（推荐）</label>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="webhookForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用 Webhook</label>
           <div class="flex justify-end gap-2 lg:col-span-2"><button type="button" class="btn-ghost" @click="resetWebhook">取消</button><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存 Webhook' }}</button></div>
