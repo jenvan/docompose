@@ -321,7 +321,7 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sec, _ := secret.Decrypt(s.Auth.SecretKey, wb.SecretEnc)
-	if !verifyHookSignature(r, body, sec) {
+	if wb.VerifySignature && !verifyHookSignature(r, body, sec) {
 		writeError(w, http.StatusUnauthorized, "invalid_signature", "invalid webhook signature")
 		return
 	}
