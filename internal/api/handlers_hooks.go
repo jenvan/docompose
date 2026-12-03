@@ -144,7 +144,7 @@ func (s *Server) handleUpdateHookExecutor(w http.ResponseWriter, r *http.Request
 		return
 	}
 	out, _ := s.Store.GetHookExecutor(r.Context(), id)
-	writeJSON(w, http.StatusOK, map[string]any{"executor": out})
+	writeJSON(w, http.StatusOK, map[string]any{"executor": executorView(*out)})
 }
 func (s *Server) handleDeleteHookExecutor(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {

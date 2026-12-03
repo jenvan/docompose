@@ -92,7 +92,7 @@ func (s *Store) GetHookExecutor(ctx context.Context, id int64) (*HookExecutor, e
 
 func (s *Store) CreateHookExecutor(ctx context.Context, e HookExecutor) (*HookExecutor, error) {
 	nowS := now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_executors(name,kind,container_name,script_path,required_params,timeout_seconds,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, e.Name, e.Kind, e.ContainerName, e.ScriptPath, e.RequiredParams, e.TimeoutSeconds, boolInt(e.Enabled), nowS, nowS)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_executors(name,kind,stack_id,service_name,container_name,script_path,required_params,params_schema,timeout_seconds,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, e.Name, e.Kind, e.StackID, e.ServiceName, e.ContainerName, e.ScriptPath, e.RequiredParams, e.ParamsSchema, e.TimeoutSeconds, boolInt(e.Enabled), nowS, nowS)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *Store) CreateHookExecutor(ctx context.Context, e HookExecutor) (*HookEx
 }
 
 func (s *Store) UpdateHookExecutor(ctx context.Context, e HookExecutor) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE hook_executors SET name=?,kind=?,container_name=?,script_path=?,required_params=?,timeout_seconds=?,enabled=?,updated_at=? WHERE id=?`, e.Name, e.Kind, e.ContainerName, e.ScriptPath, e.RequiredParams, e.TimeoutSeconds, boolInt(e.Enabled), now(), e.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE hook_executors SET name=?,kind=?,stack_id=?,service_name=?,container_name=?,script_path=?,required_params=?,params_schema=?,timeout_seconds=?,enabled=?,updated_at=? WHERE id=?`, e.Name, e.Kind, e.StackID, e.ServiceName, e.ContainerName, e.ScriptPath, e.RequiredParams, e.ParamsSchema, e.TimeoutSeconds, boolInt(e.Enabled), now(), e.ID)
 	return err
 }
 
