@@ -54,6 +54,10 @@
 
 ### Changed
 
+- Webhook 标题行改为启用/签名双 switch；Runner 参数表单按需显示 JSON Path 和枚举值，并调整必填/说明顺序。
+
+### Changed
+
 - 自动化弹窗增加右上角关闭按钮；Webhook 取消按钮移除，HMAC/启用与保存同排；列表增加启停 switch，执行记录移到操作区并显示空状态。
 
 ### Changed
