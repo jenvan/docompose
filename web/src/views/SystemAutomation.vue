@@ -27,6 +27,8 @@ const editWebhookID = ref<number | null>(null)
 const webhookSecret = ref('')
 const runsWebhookID = ref(0)
 const servicesOpen = ref(false)
+const runnerModal = ref(false)
+const webhookModal = ref(false)
 const serviceOptions = computed(() => [...new Set([...services.value.map((s) => s.name), ...webhookForm.restart_services])])
 const selectedRunner = computed(() => runners.value.find((r) => r.id === webhookForm.executor_id))
 const requiredKeys = computed(() => (selectedRunner.value?.params || []).filter((p) => p.source === 'config' && p.required).map((p) => p.key))
@@ -59,11 +61,15 @@ function addParam() { runnerForm.params.push({ key: '', source: 'config', type: 
 
 function resetRunner() {
   editRunnerID.value = null
+  runnerModal.value = false
   Object.assign(runnerForm, { name: '', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [], timeout_seconds: 600, enabled: true })
   services.value = []
 }
+function openRunnerModal() { resetRunner(); runnerModal.value = true }
+function openWebhookModal() { resetWebhook(); webhookModal.value = true }
 async function editRunner(e: Runner) {
   editRunnerID.value = e.id
+  runnerModal.value = true
   Object.assign(runnerForm, e, { params: (e.params || []).map((p) => ({ ...p, values: (p.values || []).join(', ') })) })
   await loadServices(e.stack_id, e.service_name)
 }
@@ -83,11 +89,13 @@ async function removeRunner(e: Runner) {
 
 function resetWebhook() {
   editWebhookID.value = null; webhookSecret.value = ''
+  webhookModal.value = false
   Object.assign(webhookForm, { name: '', stack_id: 0, executor_id: 0, restart_services: [], params: {}, verify_signature: true, enabled: true })
   services.value = []
 }
 async function editWebhook(w: Webhook) {
   editWebhookID.value = w.id; webhookSecret.value = ''
+  webhookModal.value = true
   Object.assign(webhookForm, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, restart_services: [...(w.restart_services || [])], params: { ...(w.params || {}) }, verify_signature: w.verify_signature, enabled: w.enabled })
   await loadServices(w.stack_id)
 }
@@ -126,14 +134,15 @@ onMounted(load)
     </div>
     <p v-if="error" class="mb-4 rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ error }}</p>
     <p v-if="notice" class="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-sm text-emerald-300">{{ notice }}</p>
-    <div class="mb-5 flex gap-1 border-b border-edge">
-      <button class="tab" :class="{ active: tab === 'runners' }" @click="tab = 'runners'">Runner</button>
-      <button class="tab" :class="{ active: tab === 'webhooks' }" @click="tab = 'webhooks'">Webhook</button>
+    <div class="mb-5 flex items-center justify-between border-b border-edge">
+      <div class="flex gap-1"><button class="tab" :class="{ active: tab === 'runners' }" @click="tab = 'runners'">Runner</button><button class="tab" :class="{ active: tab === 'webhooks' }" @click="tab = 'webhooks'">Webhook</button></div>
+      <button v-if="tab === 'runners'" class="btn-primary !px-3 !py-1.5 text-xs" @click="openRunnerModal">新建 Runner</button>
+      <button v-else class="btn-primary !px-3 !py-1.5 text-xs" @click="openWebhookModal">新建 Webhook</button>
     </div>
 
     <template v-if="tab === 'runners'">
-      <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
-      <section class="card self-start p-5 xl:sticky xl:top-4">
+      <div v-if="runnerModal" class="fixed inset-0 z-50 overflow-auto bg-black/60 p-4">
+      <section class="card mx-auto my-8 w-full max-w-4xl p-5">
         <h2 class="text-sm font-medium text-white">{{ editRunnerID ? '编辑 Runner' : '新建 Runner' }}</h2>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveRunner">
           <label class="block"><span class="label">名称</span><input v-model="runnerForm.name" class="input" placeholder="php-runner" required /></label>
@@ -160,6 +169,7 @@ onMounted(load)
         </form>
         <p class="mt-3 text-[10px] text-zinc-500">Runner 容器由用户预先创建并挂载代码目录；Docompose 只执行固定脚本，不执行 webhook 传入的命令。同一 Runner 串行执行。代码库/分支等约束请作为必填参数（如 REPO、BRANCH）定义，由脚本自行校验。</p>
       </section>
+      </div>
       <section class="card overflow-hidden">
         <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">Runner 列表</h2></div>
         <div v-if="!runners.length" class="px-4 py-10 text-center text-sm text-zinc-500">还没有 Runner</div>
@@ -170,12 +180,11 @@ onMounted(load)
           </div>
         </div>
       </section>
-      </div>
     </template>
 
     <template v-else>
-      <div class="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
-      <section class="card self-start p-5 xl:sticky xl:top-4">
+      <div v-if="webhookModal" class="fixed inset-0 z-50 overflow-auto bg-black/60 p-4">
+      <section class="card mx-auto my-8 w-full max-w-4xl p-5">
         <h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveWebhook">
           <label class="block"><span class="label">名称</span><input v-model="webhookForm.name" class="input" placeholder="demo-main" required /></label>
@@ -193,6 +202,7 @@ onMounted(load)
           <div class="flex justify-end gap-2 lg:col-span-2"><button type="button" class="btn-ghost" @click="resetWebhook">取消</button><button class="btn-primary" :disabled="saving">{{ saving ? '保存中...' : '保存 Webhook' }}</button></div>
         </form>
       </section>
+      </div>
       <section class="card overflow-hidden">
         <div class="border-b border-edge px-4 py-3"><h2 class="text-sm font-medium text-white">Webhook 列表</h2></div>
         <div v-if="!webhooks.length" class="px-4 py-10 text-center text-sm text-zinc-500">还没有 Webhook</div>
@@ -207,7 +217,6 @@ onMounted(load)
           </div>
         </div>
       </section>
-      </div>
     </template>
   </div>
 </template>

@@ -54,6 +54,10 @@
 
 ### Changed
 
+- 自动化页面改为完整列表 + 浮动新增/编辑弹窗；修复 Runner 编辑 service 丢失、模式下拉和保存按钮布局。
+
+### Changed
+
 - Runner 编辑移除类型字段和顶部取消按钮；启用复选框与保存按钮同排；修复编辑时 service 丢失。
 
 ### Changed
