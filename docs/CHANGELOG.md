@@ -54,6 +54,10 @@
 
 ### Changed
 
+- Runner 应用/服务合并为单个分组下拉；必填与删除同排。Webhook 移除独立目标应用字段，改为按应用分组的 service 树；保存按钮右对齐。
+
+### Changed
+
 - Webhook 标题行改为启用/签名双 switch；Runner 参数表单按需显示 JSON Path 和枚举值，并调整必填/说明顺序。
 
 ### Changed
