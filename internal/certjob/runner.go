@@ -46,7 +46,11 @@ func (s *Service) runLego(ctx context.Context, job store.CertificateJob, creds C
 		_ = reader.Close()
 	}
 
-	args := []string{"--accept-tos", "--email", job.Email, "--dns", job.Provider, "--domains", job.Pattern, "--path", "/out"}
+	args := []string{"--accept-tos", "--email", job.Email, "--dns", job.Provider, "--domains", job.Pattern}
+	if job.RootDomain != "" && job.RootDomain != job.Pattern {
+		args = append(args, "--domains", job.RootDomain)
+	}
+	args = append(args, "--path", "/out")
 	renew := false
 	_ = filepath.WalkDir(appDir, func(path string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ".crt") {

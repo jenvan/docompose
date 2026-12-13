@@ -54,6 +54,10 @@
 
 ### Changed
 
+- 自动泛域名证书同时申请通配符根域和根域名本身，例如 `*.example.com` + `example.com`。
+
+### Changed
+
 - Runner 应用/服务合并为单个分组下拉；必填与删除同排。Webhook 移除独立目标应用字段，改为按应用分组的 service 树；保存按钮右对齐。
 
 ### Changed

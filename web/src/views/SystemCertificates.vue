@@ -342,7 +342,7 @@ onMounted(load)
           </template>
           <label class="block"><span class="label">提前续期天数</span><input v-model.number="jobForm.renew_before_days" type="number" min="1" max="90" class="input" /></label>
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="jobForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用任务</label>
-          <p class="text-[10px] leading-5 text-zinc-500 lg:col-span-2">凭据使用 APP_SECRET_KEY 派生密钥 AES-GCM 加密存入 SQLite；API/UI 不回显。任务使用官方 <code class="font-mono">goacme/lego</code> 镜像，通过环境变量注入凭据。</p>
+          <p class="text-[10px] leading-5 text-zinc-500 lg:col-span-2">凭据使用 APP_SECRET_KEY 派生密钥 AES-GCM 加密存入 SQLite；API/UI 不回显。任务使用官方 <code class="font-mono">goacme/lego</code> 镜像，通过环境变量注入凭据。签发时会同时申请 <code class="font-mono">*.root</code> 和根域名。</p>
           <div class="flex justify-end gap-2 lg:col-span-2"><button type="button" class="btn-ghost" @click="showJobForm = false">取消</button><button class="btn-primary" :disabled="jobSaving">{{ jobSaving ? '创建中...' : '创建任务' }}</button></div>
         </form>
       </div>
@@ -351,7 +351,7 @@ onMounted(load)
         <div v-for="j in jobs" :key="j.id" class="px-4 py-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2"><span class="text-sm text-white">{{ j.name }}</span><span class="chip font-mono">{{ j.pattern }}</span><span class="chip">{{ j.provider }}</span><span class="chip" :class="j.last_status === 'succeeded' ? 'border-emerald-900/60 text-emerald-300' : j.last_status === 'failed' ? 'border-red-900/60 text-red-300' : 'border-amber-900/60 text-amber-300'">{{ j.last_status }}</span><span v-if="!j.enabled" class="chip">已暂停</span></div>
+              <div class="flex flex-wrap items-center gap-2"><span class="text-sm text-white">{{ j.name }}</span><span class="chip font-mono">{{ j.pattern }}</span><span class="chip font-mono">{{ j.root_domain }}</span><span class="chip">{{ j.provider }}</span><span class="chip" :class="j.last_status === 'succeeded' ? 'border-emerald-900/60 text-emerald-300' : j.last_status === 'failed' ? 'border-red-900/60 text-red-300' : 'border-amber-900/60 text-amber-300'">{{ j.last_status }}</span><span v-if="!j.enabled" class="chip">已暂停</span></div>
               <p class="mt-1 text-[10px] text-zinc-500">根域 {{ j.root_domain }} · 上次 {{ formatDate(j.last_run_at) }} · 下次 {{ formatDate(j.next_run_at) }}<span v-if="j.certificate_id"> · 证书 #{{ j.certificate_id }}</span></p>
               <p v-if="j.last_error" class="mt-1 text-xs text-red-300">{{ j.last_error }}</p>
             </div>
