@@ -355,7 +355,7 @@ onMounted(load)
               <p class="mt-1 text-[10px] text-zinc-500">根域 {{ j.root_domain }} · 上次 {{ formatDate(j.last_run_at) }} · 下次 {{ formatDate(j.next_run_at) }}<span v-if="j.certificate_id"> · 证书 #{{ j.certificate_id }}</span></p>
               <p v-if="j.last_error" class="mt-1 text-xs text-red-300">{{ j.last_error }}</p>
             </div>
-            <div class="flex flex-wrap justify-end gap-1"><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="beginEditJob(j)">编辑</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="runJob(j)">立即运行</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="deleteJob(j)">删除</button></div>
+            <div class="flex flex-wrap justify-end gap-1"><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="beginEditJob(j)">编辑</button><button class="btn-ghost !px-2.5 !py-1.5 text-xs" @click="runJob(j)">立即签发</button><button class="btn-danger !px-2.5 !py-1.5 text-xs" @click="deleteJob(j)">删除</button></div>
           </div>
           <div v-if="editJobID === j.id" class="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-edge bg-ink/40 p-3">
             <label class="block min-w-[12rem] flex-1"><span class="label">任务名称</span><input v-model="editJobName" class="input" /></label>

@@ -59,7 +59,7 @@ func (s *Service) runLego(ctx context.Context, job store.CertificateJob, creds C
 		return nil
 	})
 	if renew {
-		args = append(args, "renew", "--days", strconv.Itoa(job.RenewBeforeDays))
+		args = append(args, "renew", "--days", strconv.Itoa(job.RenewBeforeDays), "--force-cert-domains")
 	} else {
 		args = append(args, "run")
 	}

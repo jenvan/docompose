@@ -253,7 +253,7 @@ func friendlyLegoError(err error) error {
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "AuthFailure.UnauthorizedOperation") && strings.Contains(msg, "tencentcloud"):
-		return fmt.Errorf("腾讯云 CAM 权限不足：请给 SecretId 所属子用户授予 QcloudDNSPodFullAccess（或该域名的 CAM 读写权限），然后点“立即运行”；原始错误: %v", err)
+		return fmt.Errorf("腾讯云 CAM 权限不足：请给 SecretId 所属子用户授予 QcloudDNSPodFullAccess（或该域名的 CAM 读写权限），然后点“立即签发”；原始错误: %v", err)
 	case strings.Contains(msg, "dnspod:DescribeDomainList"):
 		return fmt.Errorf("腾讯云 DNSPod 权限不足：缺少 dnspod:DescribeDomainList；请给 SecretId 所属子用户授予 QcloudDNSPodFullAccess，或该域名的 CAM 读写权限；原始错误: %v", err)
 	case strings.Contains(msg, "AuthFailure") && strings.Contains(msg, "alidns"):
