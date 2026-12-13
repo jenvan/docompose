@@ -398,7 +398,22 @@ onMounted(load)
       </div>
       <p v-if="certViewError" class="m-4 rounded border border-red-900/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">{{ certViewError }}</p>
       <p v-else-if="certViewLoading" class="m-4 text-sm text-zinc-500">读取中...</p>
-      <pre v-else class="max-h-[24rem] overflow-auto bg-black/30 p-4 font-mono text-[11px] leading-5 text-zinc-300">{{ certPEM }}</pre>
+      <div v-else class="grid gap-0 lg:grid-cols-[1.25fr_0.75fr]">
+        <div class="p-4"><h3 class="mb-2 text-xs font-medium text-white">公钥 PEM</h3><pre class="max-h-[30rem] overflow-auto rounded-lg bg-black/30 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ certPEM }}</pre></div>
+        <div class="border-t border-edge p-4 lg:border-l lg:border-t-0">
+          <h3 class="text-xs font-medium text-white">证书信息</h3>
+          <dl class="mt-3 space-y-3 text-xs">
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">名称</dt><dd class="text-right text-zinc-200">{{ viewTarget.name }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">状态</dt><dd><span class="chip" :class="statusClass(viewTarget.status)">{{ viewTarget.status }}</span></dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">来源</dt><dd class="text-zinc-300">{{ sourceLabel(viewTarget.source) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">到期</dt><dd class="text-right text-zinc-300">{{ formatDate(viewTarget.not_after) }}<span class="block text-[10px] text-zinc-500">{{ relativeDays(viewTarget.not_after) }}</span></dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">覆盖站点</dt><dd class="text-zinc-300">{{ viewTarget.covered_sites }} 个 · v{{ viewTarget.current_version }}</dd></div>
+            <div><dt class="text-zinc-500">签发者</dt><dd class="mt-1 break-words text-zinc-300">{{ viewTarget.issuer }}</dd></div>
+            <div><dt class="text-zinc-500">指纹</dt><dd class="mt-1 break-all font-mono text-[10px] text-zinc-400">{{ viewTarget.fingerprint }}</dd></div>
+            <div><dt class="text-zinc-500">覆盖域名（{{ viewTarget.sans.length }}）</dt><dd class="mt-1 flex flex-wrap gap-1.5"><span v-for="s in viewTarget.sans" :key="s" class="chip font-mono">{{ s }}</span></dd></div>
+          </dl>
+        </div>
+      </div>
       <div class="border-t border-edge p-4">
         <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-medium text-white">导出私钥 ZIP</h3><span class="chip" :class="totpEnabled ? 'border-emerald-900/60 text-emerald-300' : 'border-amber-900/60 text-amber-300'">{{ totpEnabled ? 'AES-256 ZIP' : '需要 TOTP' }}</span></div>
         <p class="mt-1 text-[10px] text-zinc-500">包含 cert.pem 和 key.pem，使用 AES-256 加密；需要当前密码和 TOTP。口令不会保存。</p>
