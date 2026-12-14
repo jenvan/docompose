@@ -5,7 +5,11 @@ set -eu
 : "${BRANCH:?BRANCH is required}"
 
 REPO="${REPO:-}"
-REPO_URL="${REPO_URL:-https://github.com/${REPO}.git}"
+if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
+  REPO_URL="${REPO_URL:-git@${GIT_HOST:-github.com}:${REPO}.git}"
+else
+  REPO_URL="${REPO_URL:-https://${GIT_HOST:-github.com}/${REPO}.git}"
+fi
 
 if [ -z "${REPO_URL}" ]; then
   echo "REPO or REPO_URL is required" >&2

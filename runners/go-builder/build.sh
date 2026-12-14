@@ -9,7 +9,11 @@ set -eu
 : "${ALIYUN_PASSWORD:?ALIYUN_PASSWORD is required}"
 
 REPO="${REPO:-}"
-REPO_URL="${REPO_URL:-https://github.com/${REPO}.git}"
+if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
+  REPO_URL="${REPO_URL:-git@${GIT_HOST:-github.com}:${REPO}.git}"
+else
+  REPO_URL="${REPO_URL:-https://${GIT_HOST:-github.com}/${REPO}.git}"
+fi
 IMAGE_NAME="${IMAGE_NAME:-docompose}"
 PACKAGE="${BUILD_PACKAGE:-./cmd/docompose}"
 TAG="${TAG:-${DOCOMPOSE_COMMIT:-latest}}"
@@ -48,6 +52,12 @@ fi
 cd "$APP_DIR"
 git fetch origin "$BRANCH"
 git reset --hard "origin/$BRANCH"
+
+if [ -f web/package.json ]; then
+  echo "building frontend"
+  pnpm --dir web install --frozen-lockfile
+  pnpm --dir web build
+fi
 
 mkdir -p /root/.docker
 AUTH=$(printf '%s:%s' "$ALIYUN_USERNAME" "$ALIYUN_PASSWORD" | base64 -w0)
