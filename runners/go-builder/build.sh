@@ -65,4 +65,4 @@ export KO_DOCKER_REPO="${ALIYUN_REGISTRY}/${ALIYUN_NAMESPACE}/${IMAGE_NAME}"
 export GIT_COMMIT="${DOCOMPOSE_COMMIT:-$(git rev-parse --short HEAD)}"
 
 echo "building ${KO_DOCKER_REPO}:${TAG} from ${REPO_URL} (${BRANCH})"
-ko build --push --tags "$TAG" "$PACKAGE"
+ko build --bare --push --tags "$TAG" "$PACKAGE"

@@ -7,7 +7,7 @@
 ### Added
 
 - 新增 `runners/`：Go `ko` 镜像构建 Runner（推送阿里云 ACR）与 PHP/Python/Node 部署 Runner；支持代码目录挂载、Git SSH/Token、Go 构建缓存和自动构建脚本检测。
-- Docompose 已注册 `go-builder`、`deploy-runner` 两个 Runner，并创建测试 Webhook `runners-go-build-test`。
+- Docompose 已注册 `go-builder`、`deploy-runner` 两个 Runner，并创建测试 Webhook `runners-go-build-test`；Webhook 可覆盖 `GIT_SSH_KEY_B64` 使用仓库级 Deploy Key。
 ## 2026-11-30
 
 ### Added
