@@ -1,6 +1,7 @@
 FROM debian:bookworm-slim
 
-RUN apt-get update \
+RUN sed -i -e 's|http://deb.debian.org|http://mirrors.aliyun.com|g' -e 's|http://security.debian.org|http://mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         git ca-certificates openssh-client tini \
         nodejs npm \
@@ -9,6 +10,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g pnpm@10
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 RUN pip3 install --break-system-packages uv
 
 COPY common/entrypoint.sh /usr/local/bin/runner-entrypoint

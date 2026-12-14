@@ -1,9 +1,12 @@
 FROM golang:1.26-bookworm
 
-RUN apt-get update \
+RUN sed -i -e 's|http://deb.debian.org|http://mirrors.aliyun.com|g' -e 's|http://security.debian.org|http://mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini \
     && rm -rf /var/lib/apt/lists/*
 
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 RUN GOBIN=/usr/local/bin go install github.com/google/ko@v0.19.1
 
 COPY common/entrypoint.sh /usr/local/bin/runner-entrypoint

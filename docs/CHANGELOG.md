@@ -60,6 +60,10 @@
 
 ### Changed
 
+- Runner 镜像在 niuren 构建：使用阿里云 apt/pip 镜像与 goproxy，Docker Hub 通过镜像源拉取；go-builder 和 deploy-runner 容器已启动。
+
+### Changed
+
 - 证书查看弹窗改为左侧公钥 PEM、右侧证书信息（域名、签发者、指纹、到期、覆盖站点）。
 
 ### Changed
