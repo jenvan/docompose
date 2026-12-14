@@ -1,0 +1,19 @@
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        git ca-certificates openssh-client tini \
+        nodejs npm \
+        php-cli php-mbstring php-xml php-curl composer \
+        python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g pnpm@10
+RUN pip3 install --break-system-packages uv
+
+COPY common/entrypoint.sh /usr/local/bin/runner-entrypoint
+COPY deploy-runner/deploy.sh /usr/local/bin/deploy.sh
+RUN chmod +x /usr/local/bin/runner-entrypoint /usr/local/bin/deploy.sh
+
+ENTRYPOINT ["/usr/local/bin/runner-entrypoint"]
+CMD ["sleep", "infinity"]

@@ -2,6 +2,12 @@
 
 本项目的重要变更记录在此文件；新条目置顶，格式参考 Keep a Changelog。
 
+## 2026-12-14
+
+### Added
+
+- 新增 `runners/`：Go `ko` 镜像构建 Runner（推送阿里云 ACR）与 PHP/Python/Node 部署 Runner；支持代码目录挂载、Git SSH/Token、Go 构建缓存和自动构建脚本检测。
+- Docompose 已注册 `go-builder`、`deploy-runner` 两个 Runner，并创建测试 Webhook `runners-go-build-test`。
 ## 2026-11-30
 
 ### Added

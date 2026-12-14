@@ -1,0 +1,32 @@
+name: docompose-runners
+
+services:
+  go-builder:
+    build:
+      context: .
+      dockerfile: go-builder/Dockerfile
+    container_name: docompose-go-builder
+    env_file:
+      - ./runner.env
+    volumes:
+      - ${CODE_ROOT:-/srv/apps}:/workspace
+      - go-build-cache:/root/.cache/go-build
+      - go-mod-cache:/go/pkg/mod
+    restart: unless-stopped
+    command: ["sleep", "infinity"]
+
+  deploy-runner:
+    build:
+      context: .
+      dockerfile: deploy-runner/Dockerfile
+    container_name: docompose-deploy-runner
+    env_file:
+      - ./runner.env
+    volumes:
+      - ${CODE_ROOT:-/srv/apps}:/workspace
+    restart: unless-stopped
+    command: ["sleep", "infinity"]
+
+volumes:
+  go-build-cache:
+  go-mod-cache:

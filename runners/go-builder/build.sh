@@ -1,0 +1,68 @@
+#!/bin/sh
+set -eu
+
+: "${APP_DIR:?APP_DIR is required}"
+: "${BRANCH:?BRANCH is required}"
+: "${ALIYUN_REGISTRY:?ALIYUN_REGISTRY is required}"
+: "${ALIYUN_NAMESPACE:?ALIYUN_NAMESPACE is required}"
+: "${ALIYUN_USERNAME:?ALIYUN_USERNAME is required}"
+: "${ALIYUN_PASSWORD:?ALIYUN_PASSWORD is required}"
+
+REPO="${REPO:-}"
+REPO_URL="${REPO_URL:-https://github.com/${REPO}.git}"
+IMAGE_NAME="${IMAGE_NAME:-docompose}"
+PACKAGE="${BUILD_PACKAGE:-./cmd/docompose}"
+TAG="${TAG:-${DOCOMPOSE_COMMIT:-latest}}"
+
+if [ -z "${REPO_URL}" ]; then
+  echo "REPO or REPO_URL is required" >&2
+  exit 64
+fi
+
+if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
+  mkdir -p /root/.ssh
+  printf '%s' "$GIT_SSH_KEY_B64" | base64 -d > /root/.ssh/id_ed25519
+  chmod 700 /root/.ssh
+  chmod 600 /root/.ssh/id_ed25519
+  export GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+fi
+if [ -n "${GIT_TOKEN:-}" ]; then
+  cat > /usr/local/bin/git-askpass <<'ASKPASS'
+#!/bin/sh
+case "$1" in
+  *Username*) printf '%s\n' "${GIT_USERNAME:-x-access-token}" ;;
+  *Password*) printf '%s\n' "$GIT_TOKEN" ;;
+  *) printf '\n' ;;
+esac
+ASKPASS
+  chmod +x /usr/local/bin/git-askpass
+  export GIT_ASKPASS=/usr/local/bin/git-askpass
+  export GIT_TERMINAL_PROMPT=0
+fi
+
+if [ ! -d "$APP_DIR/.git" ]; then
+  mkdir -p "$(dirname "$APP_DIR")"
+  git clone "$REPO_URL" "$APP_DIR"
+fi
+
+cd "$APP_DIR"
+git fetch origin "$BRANCH"
+git reset --hard "origin/$BRANCH"
+
+mkdir -p /root/.docker
+AUTH=$(printf '%s:%s' "$ALIYUN_USERNAME" "$ALIYUN_PASSWORD" | base64 -w0)
+cat > /root/.docker/config.json <<DOCKERCONFIG
+{
+  "auths": {
+    "${ALIYUN_REGISTRY}": {
+      "auth": "${AUTH}"
+    }
+  }
+}
+DOCKERCONFIG
+
+export KO_DOCKER_REPO="${ALIYUN_REGISTRY}/${ALIYUN_NAMESPACE}/${IMAGE_NAME}"
+export GIT_COMMIT="${DOCOMPOSE_COMMIT:-$(git rev-parse --short HEAD)}"
+
+echo "building ${KO_DOCKER_REPO}:${TAG} from ${REPO_URL} (${BRANCH})"
+ko build --push --tags "$TAG" "$PACKAGE"
