@@ -7,7 +7,7 @@ services:
     env_file:
       - ./runner.env
     volumes:
-      - ${CODE_ROOT:-/srv/apps}:/workspace
+      - ${CODE_ROOT:-/data/code}:/workspace
       - go-build-cache:/root/.cache/go-build
       - go-mod-cache:/go/pkg/mod
     restart: unless-stopped
@@ -19,7 +19,7 @@ services:
     env_file:
       - ./runner.env
     volumes:
-      - ${CODE_ROOT:-/srv/apps}:/workspace
+      - ${CODE_ROOT:-/data/code}:/workspace
     restart: unless-stopped
     command: ["sleep", "infinity"]
 

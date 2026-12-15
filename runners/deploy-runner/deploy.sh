@@ -1,8 +1,13 @@
 #!/bin/sh
 set -eu
 
-: "${APP_DIR:?APP_DIR is required}"
+: "${APP_NAME:?APP_NAME is required}"
 : "${BRANCH:?BRANCH is required}"
+
+case "$APP_NAME" in
+  ''|.*|*[!A-Za-z0-9._-]*) echo "invalid APP_NAME" >&2; exit 64 ;;
+esac
+APP_DIR="${WORKSPACE_ROOT:-/workspace}/${APP_NAME}"
 
 REPO="${REPO:-}"
 if [ -n "${GIT_SSH_KEY_B64:-}" ]; then

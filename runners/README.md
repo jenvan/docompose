@@ -38,10 +38,10 @@ chmod 600 runner.env
 - 或 `REPO_URL` + `GIT_USERNAME` + `GIT_TOKEN`；
 - `ALIYUN_REGISTRY`、`ALIYUN_NAMESPACE`、`ALIYUN_USERNAME`、`ALIYUN_PASSWORD`。
 
-代码根目录默认 `/srv/apps`，容器内为 `/workspace`：
+代码根目录默认 `/data/code`，容器内为 `/workspace`：
 
 ```bash
-CODE_ROOT=/srv/apps docker compose up -d --build
+CODE_ROOT=/data/code docker compose up -d
 ```
 
 ## Runner 配置
@@ -58,7 +58,7 @@ Webhook 配置参数：
 
 | 参数 | 说明 | 示例 |
 |---|---|---|
-| `APP_DIR` | 容器内代码目录 | `/workspace/docompose` |
+| `APP_NAME` | 代码目录名，自动拼接 `/workspace` | `docompose` |
 | `REPO` | GitHub/GitLab 仓库全名 | `jenvan/docompose` |
 | `BRANCH` | 分支 | `main` |
 | `IMAGE_NAME` | ACR 仓库名 | `docompose` |
@@ -79,7 +79,7 @@ Webhook 配置参数：
 
 | 参数 | 说明 | 示例 |
 |---|---|---|
-| `APP_DIR` | 容器内代码目录 | `/workspace/docompose` |
+| `APP_NAME` | 代码目录名，自动拼接 `/workspace` | `docompose` |
 | `REPO` | 仓库全名 | `jenvan/docompose` |
 | `BRANCH` | 分支 | `main` |
 | `BUILD_CMD` | 自定义构建命令，可选 | `pnpm install && pnpm build` |

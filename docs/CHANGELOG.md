@@ -60,6 +60,10 @@
 
 ### Changed
 
+- Runner 代码根目录默认改为 `/data/code`；Webhook 参数改为 `APP_NAME`，由 Runner 自动拼接 `/workspace/<APP_NAME>` 并校验目录名。清理 `/data/docompose-automation`。
+
+### Changed
+
 - Runner Stack 改为正常镜像部署（`compose.yaml` 仅使用 image，构建使用 `compose.build.yaml`）；Docompose 已通过部署流程启动 runner。
 - 移除 Docompose 对 `/data/docompose-*` 外部目录的挂载；runner Stack 归入 `stacks/`。
 
