@@ -6,10 +6,10 @@ GitHub Actions workflow：[`.github/workflows/ci.yml`](../.github/workflows/ci.y
 
 | 事件 | 行为 |
 |---|---|
-| Pull Request | 测试、vet、前端构建；构建二进制和镜像但不推送 |
-| push `main` | 同上；推送 GHCR `latest`、`main`、`sha-*` 镜像 |
-| push `v*` tag | 同上；推送版本镜像，创建/更新 GitHub Release 并上传二进制 |
-| `workflow_dispatch` | 手动执行完整构建 |
+| Pull Request | 测试、vet、前端构建；不构建二进制和镜像 |
+| push `main` | 测试、vet、前端构建；不构建二进制和镜像 |
+| push `v*` tag | 测试后构建二进制和镜像，推送版本镜像，创建/更新 GitHub Release |
+| `workflow_dispatch` | 手动执行测试；非 tag 不构建二进制和镜像 |
 
 ## 构建产物
 
@@ -17,6 +17,8 @@ GitHub Actions workflow：[`.github/workflows/ci.yml`](../.github/workflows/ci.y
 - `docompose-linux-amd64`（Linux x86_64，CGO-free）
 - 每个二进制附 `.sha256`
 - 容器镜像：`ghcr.io/<owner>/<repo>`
+
+Tag 构建会推送版本 tag、`sha-*` 和 `latest` 镜像；分支提交不推送镜像。
 
 镜像支持：
 
