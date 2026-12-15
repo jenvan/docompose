@@ -60,6 +60,11 @@
 
 ### Changed
 
+- Runner Stack 改为正常镜像部署（`compose.yaml` 仅使用 image，构建使用 `compose.build.yaml`）；Docompose 已通过部署流程启动 runner。
+- 移除 Docompose 对 `/data/docompose-*` 外部目录的挂载；runner Stack 归入 `stacks/`。
+
+### Changed
+
 - Runner 镜像在 niuren 构建：使用阿里云 apt/pip 镜像与 goproxy，Docker Hub 通过镜像源拉取；go-builder 和 deploy-runner 容器已启动。
 
 ### Changed

@@ -5,13 +5,25 @@
 - `go-builder`：用 `ko` 构建 Go 镜像并推送阿里云 ACR，不执行 `docker build`，不挂 Docker Socket。
 - `deploy-runner`：拉取代码，按项目自动执行 Composer / pnpm / npm / uv 构建，代码更新后由 Docompose 重启目标 service。
 
-## 准备
+## 构建镜像
+
+镜像构建与启动分开：
 
 ```bash
 cd runners
+docker compose -f compose.build.yaml build
+```
+
+## 准备
+
+运行 Stack 使用 `compose.yaml` 中的已构建镜像，不再带 `build:`：
+
+```bash
 cp runner.env.example runner.env
 chmod 600 runner.env
 ```
+
+部署到 Docompose 时，把整个 `runners/` 目录放到 `${DOCOMPOSE_ROOT}/stacks/docompose-runners`。
 
 `runner.env` 支持：
 

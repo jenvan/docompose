@@ -2,9 +2,7 @@ name: docompose-runners
 
 services:
   go-builder:
-    build:
-      context: .
-      dockerfile: go-builder/Dockerfile
+    image: docompose-runners-go-builder:latest
     container_name: docompose-go-builder
     env_file:
       - ./runner.env
@@ -16,9 +14,7 @@ services:
     command: ["sleep", "infinity"]
 
   deploy-runner:
-    build:
-      context: .
-      dockerfile: deploy-runner/Dockerfile
+    image: docompose-runners-deploy-runner:latest
     container_name: docompose-deploy-runner
     env_file:
       - ./runner.env
