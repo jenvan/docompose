@@ -2,13 +2,11 @@ name: docompose-runners
 
 services:
   go-builder:
-    image: docompose-runners-go-builder:latest
     build:
       context: .
       dockerfile: go-builder/Dockerfile
 
   deploy-runner:
-    image: docompose-runners-deploy-runner:latest
     build:
       context: .
       dockerfile: deploy-runner/Dockerfile

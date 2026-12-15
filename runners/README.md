@@ -7,12 +7,19 @@
 
 ## 构建镜像
 
-镜像构建与启动分开：
+`compose.build.yaml` 只使用 Dockerfile 构建，生成镜像：
+
+```text
+docompose-runners-go-builder:latest
+docompose-runners-deploy-runner:latest
+```
 
 ```bash
 cd runners
 docker compose -f compose.build.yaml build
 ```
+
+服务端 Stack 目录只保留运行用的 `compose.yaml` 和 `runner.env`，不再包含 Dockerfile 和构建文件。
 
 ## 准备
 
