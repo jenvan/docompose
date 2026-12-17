@@ -70,7 +70,7 @@ docker compose pull docompose
 docker compose up -d --no-deps docompose
 ```
 
-面板的“系统设置 → 软件升级”提供相同命令和复制按钮。
+面板的“系统设置 → 软件升级”提供宿主机升级脚本命令和复制按钮；脚本与回滚流程见 [宿主机升级](UPGRADE.md)。
 
 面板内自升级（helper 容器、目标 tag、SQLite 备份、健康检查和失败回滚）列为二期 **P2-23 / B-lite**；当前不做，避免自身容器替换和数据库迁移失败风险。
 

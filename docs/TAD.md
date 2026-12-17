@@ -484,8 +484,8 @@ name: docompose
 
 services:
   docompose:
+    image: ${DOCOMPOSE_IMAGE:-docompose-docompose}
     build: .
-    image: docompose:local
     restart: unless-stopped
     ports:
       - "127.0.0.1:${DOCOMPOSE_PORT:-8080}:8080"   # break-glass，可选
@@ -559,7 +559,15 @@ networks:
 - 用户可在宿主机用 `docker compose -p <name>` 管理同一批文件；由于路径和 project 名一致，不会创建第二套容器。
 - 外部手改文件通过 checksum 检测；UI 提示未部署修改，不自动部署。
 
-### 5.3 首次启动与自举顺序
+### 5.3 系统升级（宿主机 Shell）
+
+- 生产 `docompose` 服务使用 `${DOCOMPOSE_IMAGE}` 指向阿里云 ACR 的发布镜像；本地开发仍可使用 `build:`。
+- 自升级由宿主机脚本执行，不在容器内自替换，不维护 Go helper 镜像。脚本使用 Docker/Compose CLI 管理 Docompose 自身服务，不用于管理业务 Stack。
+- 升级流程：校验锁和运行中的部署 → 保存旧镜像 rollback tag → 拉取目标镜像 → 停止旧容器 → 复制 `data/` → 启动新镜像 → `/healthz`；失败恢复 data 并启动旧镜像。
+- 脚本、systemd path 请求和回滚说明见 `docs/UPGRADE.md`；升级只替换 Docompose 镜像，不重建 Caddy、业务 Stack 或 Runner Stack。
+- 第一版不运行两个 Docompose 共用同一 `data/`，不做双域名蓝绿，不做无人值守自动升级。
+
+### 5.4 首次启动与自举顺序
 
 1. Caddy 启动：无 autosave → 空白配置 + `CADDY_ADMIN` Unix socket。
 2. Docompose 启动：加载配置；初始化 SQLite；若 `admin_users` 为空，用环境变量或随机密码创建管理员；加载可覆盖的管理域名；按需处理 TOTP 重置。
@@ -569,7 +577,7 @@ networks:
 6. 若推送失败：保留旧配置（首次则无面板路由），发送 `caddy.push_failed`，Docompose 继续用 `127.0.0.1:8080` 提供 break-glass，并退避重试。
 7. 后续 Caddy 重启：`--resume` 恢复旧配置；Docompose 检测到后重新接入业务网络并重推当前期望配置。
 
-### 5.4 备份与恢复
+### 5.5 备份与恢复
 
 - 备份对象：`data/`（SQLite、修订快照）、`stacks/`、`caddy/`（自动证书、手动证书、autosave；`admin` socket 目录不必备份）、`config.yaml`、`.env`/`APP_SECRET_KEY`。
 - SQLite：使用 `sqlite3 data/docompose.db ".backup 'backup.db'"` 或停写后复制；不要只拷贝 `.db` 而遗漏 WAL。
@@ -577,7 +585,7 @@ networks:
 - 恢复顺序：停 Docompose/Caddy → 恢复目录与配置 → 恢复 SQLite → 启动 → 检查 Caddy system route 与站点推送。
 - `APP_SECRET_KEY` 丢失会导致 Webhook 凭证无法解密；必须与数据分开安全备份。
 
-### 5.5 前端构建与嵌入
+### 5.6 前端构建与嵌入
 
 - 前端：Vue 3 + Vite + TypeScript + Tailwind CSS；SPA，`vue-router` history 模式；无 SSR。
 - 开发：`pnpm --dir web dev`（默认 `http://127.0.0.1:5173`），Go 用 `--web-dev` 代理；`--web-dev=URL` 指定其他地址。
@@ -587,7 +595,7 @@ networks:
 - SPA fallback 只接管前端路由；`/api`、`/ws`、`/webhooks`、`/healthz`、`/readyz`、`/.well-known` 永远由后端处理。
 - API 客户端同源相对路径；会话 Cookie 自动携带；状态变更带 `X-CSRF-Token`；SSE 用 `EventSource` 并处理 `Last-Event-ID`；终端用 xterm.js + WebSocket。
 
-### 5.6 管理端界面信息架构（方案 B）
+### 5.7 管理端界面信息架构（方案 B）
 
 - Stack 详情概览展示 service 卡片；历史页按 deployment 展示镜像 digest 和“回滚到此版本”；日志/终端共享 service 列表，终端使用下拉。
 - 站点详情分概览/选项/Config；概览维护结构化上游，选项覆盖 TLS 与代理行为，Config 只读展示 Caddy JSON。

@@ -17,7 +17,7 @@
 | P2-27a | 应用独立部署 Webhook | 中 | 每应用独立 hook token、HMAC、分支过滤、幂等；外部 builder 调用，不在面板内构建 |
 | P2-27c | 应用 Hook 脚本执行 | 已完成基础版 | 系统执行器 + 应用概览绑定 + 固定脚本 Docker exec + `.hook.env` + HMAC + 选择性重启 service |
 | P2-27b | Git 源码构建 | 大 | 外部 builder/BuildKit 拉代码、构建、推送 registry 后回调部署；Docompose 不内建构建 |
-| P2-23 | 系统自身升级 B-lite | 中高 | helper 容器替换自身镜像；只换镜像不改 compose，升级前备份 SQLite，健康检查失败回滚，限制可信镜像仓库；A 方案为外部 compose 升级保底 |
+| P2-23 | 系统自身升级 B-lite | 中高 | 宿主机 Shell 第一阶段已落地：停止旧容器、备份 data、ACR 镜像替换、健康检查与回滚；面板请求文件/systemd path 后续接入，自动升级暂不做 |
 
 ## B. 安全/部署加固
 

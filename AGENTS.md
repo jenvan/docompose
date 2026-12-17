@@ -24,6 +24,7 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 | `docs/ROADMAP.md` | 二期规划与明确暂不安排的能力 |
 | `docs/API.md` | REST API、Token 生命周期与 CI 部署约定 |
 | `docs/RELEASE.md` | GitHub Actions 构建、二进制/镜像产物与发布流程 |
+| `docs/UPGRADE.md` | 宿主机 Shell 升级、回滚与 systemd 请求方式 |
 | `docs/STANDALONE.md` | 单 compose 文件零配置启动、随机管理员和自动密钥 |
 
 - 先读后改：不了解项目时先读 `AGENTS.md`、PRD、TAD 的相关部分，再改代码。
@@ -167,7 +168,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看；私钥 `0600`，只能通过当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
 - 应用详情顶部只放部署/删除，运行状态用 switch 放在标题状态后；service 行提供重启、启停、扩缩容，日志/终端只保留顶部页签；概览右栏“应用设置”保存 auto_rollback、部署超时（默认 600 秒）等应用级配置；编排页编辑器单独“保存文件”；部署备注在部署弹窗填写。部署/回滚必须用超时 context，结束后用脱离取消的短 context 写状态，避免客户端断连留下 running/deploying。
 - 一级菜单中文统一为“概览 / 应用 / 站点 / 系统”；英文小标题仅作上下文装饰：OVERVIEW / STACKS / SITES / SYSTEM。API 与技术文档仍用 Stack。
-- 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部 Compose 命令，不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
+- 系统设置：顶部实例摘要；入口与 Caddy（可绑定/切换管理域名）、安全（密码 + TOTP）、运行路径（默认折叠）、备份四项分区；软件升级只展示外部宿主机命令（宿主机升级脚本），不在面板内自替换。UI 不展示产品名，统一用中性文案；`DOCOMPOSE_*`、DB 文件名和 Webhook 签名头等协议/部署标识暂不重命名。
 - 管理域名切换：新域名先解析检查，切换后 Caddy 重推；失败自动恢复旧域名；始终保留 `127.0.0.1:8080` 兜底。
 - TOTP：admin 可扫码绑定；登录密码后追加 6 位验证码；无恢复码；`DOCOMPOSE_ADMIN_RESET=1` 启动一次可清除 TOTP/撤销会话，若同时提供 `DOCOMPOSE_ADMIN_PASSWORD` 则更新密码。
 - 零配置：`compose.standalone.yaml` 使用发布镜像和相对目录；`DOCOMPOSE_AUTO_SECRET=true` 自动生成持久 secret；首次无管理员密码时随机生成并仅打印一次。
@@ -262,7 +263,7 @@ docker compose up -d --build
 - 集成测试（Docker 可用时）覆盖：Compose SDK `Up/Down/Ps`、容器路径一致性（bind mount/build context）、Caddy 动态接入 Stack 网络 + Unix socket `/load` 与失败回滚、站点 CRUD 后面板路由仍可访问、管理员登录/改密/会话失效、概览 API 与默认路由、Stacks/Sites 排序持久化、站点主域名/别名列表与域名唯一性、未匹配 HTTP 404、手动证书上传/覆盖域名/删除后回退自动 HTTPS、SSE 日志合并重连、终端 exec、Stack `.env` 权限 `0600`。
 - 集成测试使用临时目录和唯一 project 前缀，结束后清理容器/网络/卷；不得连接生产 Docker，不得写真实 `stacks/`、`data/`。
 - 前端构建 `pnpm --dir web build` 与 `vue-tsc --noEmit`（若配置）必须通过；CI 在 Linux 上跑 Go test + 前端 build。
-- GitHub Actions 见 `.github/workflows/ci.yml`：PR/主线测试、macOS arm64/Linux amd64 二进制、Linux amd64/arm64 多架构 GHCR 镜像；`v*` tag 创建 Release。
+- GitHub Actions 见 `.github/workflows/ci.yml`：PR/主线只跑测试；`v*` tag 才构建 macOS arm64/Linux amd64 二进制、Linux amd64/arm64 多架构镜像并创建 Release。
 
 ## 9. 代码规范
 

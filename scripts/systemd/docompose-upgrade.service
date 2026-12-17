@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply a queued Docompose host upgrade
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/docompose-upgrade
+ExecStart=/usr/local/sbin/docompose-upgrade apply --from-request
+TimeoutStartSec=900

@@ -47,10 +47,15 @@ const totpQR = ref('')
 const totpBusy = ref(false)
 const totpNotice = ref('')
 const totpError = ref('')
-const upgradeCommand = `# 在包含 compose.yaml 的部署目录执行
-# 将 v0.1.1 替换为目标版本
-DOCOMPOSE_VERSION=v0.1.1 docker compose build --pull docompose
-docker compose up -d --no-deps docompose`
+const upgradeCommand = `# 在 Docompose 宿主机执行（需要 root）
+# 将 v0.2.60 替换为目标 ACR 版本
+sudo /usr/local/sbin/docompose-upgrade apply v0.2.60
+
+# 回滚最近一次升级
+sudo /usr/local/sbin/docompose-upgrade rollback
+
+# 查看最近一次升级状态
+sudo /usr/local/sbin/docompose-upgrade status`
 
 async function load() {
   try {
@@ -319,13 +324,13 @@ onMounted(load)
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-sm font-medium text-white">软件升级</h2>
-          <p class="mt-2 text-xs leading-5 text-zinc-500">升级由宿主机执行，面板不替换自身容器。当前版本：<span class="font-mono text-zinc-300">{{ info?.version || '—' }}</span>。</p>
+          <p class="mt-2 text-xs leading-5 text-zinc-500">升级由宿主机脚本执行，面板不替换自身容器。当前版本：<span class="font-mono text-zinc-300">{{ info?.version || '—' }}</span>。</p>
         </div>
         <span class="chip">外部执行</span>
       </div>
       <pre class="mt-4 overflow-auto rounded-lg border border-edge bg-black/30 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p class="text-[10px] leading-5 text-zinc-500">当前 compose 使用本地构建；也可以在 <code class="font-mono">.env</code> 中设置 <code class="font-mono">DOCOMPOSE_VERSION</code>。如果已改为 GHCR 镜像，可将前两行替换为 <code class="font-mono">docker compose pull docompose</code>。面板内自升级（B-lite）已列入二期。</p>
+        <p class="text-[10px] leading-5 text-zinc-500">宿主机脚本会停止旧容器、备份 <code class="font-mono">data/</code>、拉取目标 ACR 镜像、启动并检查健康状态，失败时自动恢复旧镜像和备份。生产部署需要使用 release 镜像（<code class="font-mono">DOCOMPOSE_IMAGE</code>），并提前在宿主机完成 ACR <code class="font-mono">docker login</code>。面板内一键升级请求与 systemd path 后续接入。</p>
         <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyUpgradeCommand">复制命令</button>
       </div>
     </section>

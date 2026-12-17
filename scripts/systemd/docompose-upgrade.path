@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for a queued Docompose upgrade request
+Documentation=https://github.com/jenvan/docompose
+
+[Path]
+PathExists=/data/docompose/data/.upgrade-request
+Unit=docompose-upgrade.service
+
+[Install]
+WantedBy=multi-user.target

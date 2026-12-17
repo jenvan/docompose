@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-17
+
+### Added
+
+- 新增宿主机 Shell 升级脚本 `scripts/docompose-upgrade.sh`：停止旧容器、备份 data、拉取 ACR 镜像、健康检查、失败自动回滚；支持 `rollback`、`recover`、`status`。
+- 新增 systemd path/service 单元与安装脚本，后续可由管理端写升级请求文件触发。
+- `compose.yaml` 支持 `DOCOMPOSE_IMAGE` 覆盖；生产升级只替换 Docompose 镜像。
+
 本项目的重要变更记录在此文件；新条目置顶，格式参考 Keep a Changelog。
 
 ## 2026-12-14

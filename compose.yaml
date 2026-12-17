@@ -2,6 +2,7 @@ name: docompose
 
 services:
   docompose:
+    image: ${DOCOMPOSE_IMAGE:-docompose-docompose}
     build:
       context: .
       args:
