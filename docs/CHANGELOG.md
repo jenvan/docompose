@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Go Builder 同时识别 `web/` 和 `frontend/` 前端目录，使 puretun 的 webhook 构建能够先生成 `internal/web/dist` 再编译 Go 二进制。
+
+## 2026-12-19
+
+### Fixed
+
 - 软件升级页的命令改为跟随线上最新版本/目标版本自动生成，不再固定写入旧版本号；长命令自动换行，避免横向截断。
 
 ## 2026-12-19

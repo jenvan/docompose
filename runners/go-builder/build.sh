@@ -58,11 +58,13 @@ cd "$APP_DIR"
 git fetch origin "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
-if [ -f web/package.json ]; then
-  echo "building frontend"
-  pnpm --dir web install --frozen-lockfile
-  pnpm --dir web build
-fi
+for WEB_DIR in web frontend; do
+  if [ -f "${WEB_DIR}/package.json" ]; then
+    echo "building frontend (${WEB_DIR})"
+    pnpm --dir "${WEB_DIR}" install --frozen-lockfile
+    pnpm --dir "${WEB_DIR}" build
+  fi
+done
 
 mkdir -p /root/.docker
 AUTH=$(printf '%s:%s' "$ALIYUN_USERNAME" "$ALIYUN_PASSWORD" | base64 -w0)
