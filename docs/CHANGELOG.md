@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+### Fixed
+
+- 软件升级页的命令改为跟随线上最新版本/目标版本自动生成，不再固定写入旧版本号；长命令自动换行，避免横向截断。
+
+## 2026-12-19
+
 ### Changed
 
 - `compose.standalone.yaml` 默认使用 ACR 的 `latest` 镜像，仍可通过 `DOCOMPOSE_IMAGE` 覆盖。

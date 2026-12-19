@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
 
 type UpgradeInfo = {
@@ -58,20 +58,21 @@ const totpBusy = ref(false)
 const totpNotice = ref('')
 const totpError = ref('')
 const ACR_IMAGE_BASE = 'crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose'
-const composeUpgradeCommand = `# 常规 Compose 升级（不包含自动备份与回滚）
-cd /data/docompose
-export DOCOMPOSE_IMAGE=${ACR_IMAGE_BASE}:v0.2.60
-docker compose pull docompose
-docker compose up -d --no-deps docompose`
-const upgradeCommand = `# 宿主机脚本（推荐，带备份、健康检查和回滚）
-sudo /usr/local/sbin/docompose-upgrade apply v0.2.60
-sudo /usr/local/sbin/docompose-upgrade rollback
-sudo /usr/local/sbin/docompose-upgrade status`
 const upgradeInfo = ref<UpgradeInfo | null>(null)
 const upgradeForm = reactive({ version: '', password: '', totp_code: '' })
 const upgradeBusy = ref(false)
 const upgradeError = ref('')
 const upgradeNotice = ref('')
+const upgradeTargetVersion = computed(() => upgradeForm.version.trim() || upgradeInfo.value?.latest_version || upgradeInfo.value?.current_version || info.value?.version || 'vX.Y.Z')
+const composeUpgradeCommand = computed(() => `# 常规 Compose 升级（不包含自动备份与回滚）
+cd /data/docompose
+export DOCOMPOSE_IMAGE=${ACR_IMAGE_BASE}:${upgradeTargetVersion.value}
+docker compose pull docompose
+docker compose up -d --no-deps docompose`)
+const upgradeCommand = computed(() => `# 宿主机脚本（推荐，带备份、健康检查和回滚）
+sudo /usr/local/sbin/docompose-upgrade apply ${upgradeTargetVersion.value}
+sudo /usr/local/sbin/docompose-upgrade rollback
+sudo /usr/local/sbin/docompose-upgrade status`)
 
 async function load() {
   try {
@@ -385,7 +386,7 @@ onMounted(load)
         <div class="rounded-lg border border-edge p-4">
           <h3 class="text-xs font-medium text-white">常规 Compose 升级</h3>
           <p class="mt-1 text-[10px] leading-5 text-zinc-500">手动替换镜像，不包含自动备份、健康检查和回滚。生产建议优先使用右侧脚本方式。</p>
-          <pre class="mt-3 max-h-52 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ composeUpgradeCommand }}</pre>
+          <pre class="mt-3 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ composeUpgradeCommand }}</pre>
           <div class="mt-2 flex justify-end"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyCommand(composeUpgradeCommand, 'Compose 升级命令')">复制命令</button></div>
         </div>
 
@@ -406,7 +407,7 @@ onMounted(load)
           </form>
           <details class="mt-3 border-t border-edge pt-2">
             <summary class="cursor-pointer text-[10px] text-zinc-500">手动执行宿主机脚本</summary>
-            <pre class="mt-2 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
+            <pre class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
             <div class="mt-2 flex justify-end"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyCommand(upgradeCommand, '宿主机命令')">复制命令</button></div>
           </details>
         </div>
