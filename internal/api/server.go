@@ -138,6 +138,8 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("PUT /api/v1/alerts", s.handleUpdateAlerts)
 	protected.HandleFunc("POST /api/v1/alerts/test", s.handleTestAlert)
 	protected.HandleFunc("GET /api/v1/system", s.handleSystem)
+	protected.HandleFunc("GET /api/v1/system/upgrade", s.handleGetUpgrade)
+	protected.HandleFunc("POST /api/v1/system/upgrade", s.handleRequestUpgrade)
 	protected.HandleFunc("GET /api/v1/audit", s.handleListAudit)
 	protected.HandleFunc("GET /api/v1/hook-executors", s.handleListHookExecutors)
 	protected.HandleFunc("POST /api/v1/hook-executors", s.handleCreateHookExecutor)

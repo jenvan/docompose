@@ -81,4 +81,4 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-workflow 会生成 macOS arm64/Linux amd64 两个二进制、Linux amd64/arm64 双架构镜像和 GitHub Release。
+workflow 会生成 macOS arm64/Linux amd64 两个二进制、Linux amd64/arm64 双架构镜像和 GitHub Release；Release 附带 `latest.json`，记录版本号、ACR 镜像 tag、source commit 和 Release URL。ACR 镜像需由 Build Runner 以同一版本 tag 构建。

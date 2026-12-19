@@ -167,6 +167,17 @@ jobs:
           pattern: docompose-*
           path: dist
           merge-multiple: true
+      - name: Write latest version metadata
+        run: |
+          mkdir -p dist
+          cat > dist/latest.json <<EOF
+          {
+            "version": "${{ github.ref_name }}",
+            "image": "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose:${{ github.ref_name }}",
+            "source_commit": "${{ github.sha }}",
+            "release_url": "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
+          }
+          EOF
       - name: Create/update release
         uses: softprops/action-gh-release@v2
         with:

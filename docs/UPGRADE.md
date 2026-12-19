@@ -12,6 +12,7 @@ image: ${DOCOMPOSE_IMAGE:-docompose-docompose}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
+- 最新版本记录在 GitHub Releases，发布资产 `latest.json` 包含版本、ACR 镜像 tag、source commit 和 release URL；
 - ACR 中存在 `jenvan/alpine:3.22`，Go Builder 以它作为运行时基础镜像（Docompose 需要 root 与 wget）；
 - 只使用不可变发布 tag，不使用 `latest`；
 - 宿主机可执行 `docker compose`、`curl`、`flock`、`python3`。
@@ -44,6 +45,12 @@ DOCOMPOSE_IMAGE_REPO=crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/
 ```
 
 可通过 `/etc/default/docompose-upgrade` 覆盖。
+
+其他服务器可查询：
+
+```text
+https://github.com/jenvan/docompose/releases/latest/download/latest.json
+```
 
 ## 手动升级
 

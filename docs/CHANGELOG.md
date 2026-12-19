@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Added
+
+- 系统设置新增升级入口：保留常规 Compose 升级命令，并提供 systemd 服务升级按钮；按钮要求管理员密码和 TOTP，提交后写入宿主机升级请求。
+- GitHub Release 新增 `latest.json` 发布资产，记录版本号、ACR 镜像 tag、source commit 和 release URL；其他服务器可读取 latest release 的 manifest。
+
+## 2026-12-19
+
 ### Fixed
 
 - Go Runner 使用 ACR Alpine 基础镜像并用 `--ldflags` 写入版本号；生成的 Docompose 镜像保持 root 权限和 `wget` 健康检查能力。

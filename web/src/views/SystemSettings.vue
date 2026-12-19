@@ -2,6 +2,12 @@
 import { onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
 
+type UpgradeInfo = {
+  current_version: string
+  pending: boolean
+  requested_version: string
+}
+
 type SystemInfo = {
   version: string
   uptime_seconds: number
@@ -47,15 +53,21 @@ const totpQR = ref('')
 const totpBusy = ref(false)
 const totpNotice = ref('')
 const totpError = ref('')
-const upgradeCommand = `# 在 Docompose 宿主机执行（需要 root）
-# 将 v0.2.60 替换为目标 ACR 版本
+const ACR_IMAGE_BASE = 'crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose'
+const composeUpgradeCommand = `# 常规 Compose 升级（不包含自动备份与回滚）
+cd /data/docompose-src
+export DOCOMPOSE_IMAGE=${ACR_IMAGE_BASE}:v0.2.60
+docker compose pull docompose
+docker compose up -d --no-deps docompose`
+const upgradeCommand = `# 宿主机脚本（推荐，带备份、健康检查和回滚）
 sudo /usr/local/sbin/docompose-upgrade apply v0.2.60
-
-# 回滚最近一次升级
 sudo /usr/local/sbin/docompose-upgrade rollback
-
-# 查看最近一次升级状态
 sudo /usr/local/sbin/docompose-upgrade status`
+const upgradeInfo = ref<UpgradeInfo | null>(null)
+const upgradeForm = reactive({ version: '', password: '', totp_code: '' })
+const upgradeBusy = ref(false)
+const upgradeError = ref('')
+const upgradeNotice = ref('')
 
 async function load() {
   try {
@@ -67,8 +79,17 @@ async function load() {
     } catch {
       totpEnabled.value = false
     }
+    await loadUpgrade()
   } catch (err) {
     error.value = (err as Error).message
+  }
+}
+
+async function loadUpgrade() {
+  try {
+    upgradeInfo.value = await api.get<UpgradeInfo>('/system/upgrade')
+  } catch {
+    upgradeInfo.value = null
   }
 }
 
@@ -102,12 +123,34 @@ async function caddyAction(action: 'start' | 'stop') {
   }
 }
 
-async function copyUpgradeCommand() {
+async function copyCommand(value: string, label: string) {
   try {
-    await navigator.clipboard.writeText(upgradeCommand)
-    notice.value = '升级命令已复制'
+    await navigator.clipboard.writeText(value)
+    notice.value = `${label}已复制`
   } catch {
     error.value = '浏览器不允许访问剪贴板，请手动复制命令'
+  }
+}
+
+async function submitUpgrade() {
+  upgradeError.value = ''
+  upgradeNotice.value = ''
+  upgradeBusy.value = true
+  try {
+    await api.post('/system/upgrade', {
+      version: upgradeForm.version.trim(),
+      password: upgradeForm.password,
+      totp_code: upgradeForm.totp_code.trim(),
+    })
+    upgradeNotice.value = '升级请求已提交。systemd 将执行宿主机升级脚本，管理页面会短暂不可用。'
+    upgradeForm.version = ''
+    upgradeForm.password = ''
+    upgradeForm.totp_code = ''
+    await loadUpgrade()
+  } catch (err) {
+    upgradeError.value = (err as Error).message
+  } finally {
+    upgradeBusy.value = false
   }
 }
 
@@ -324,15 +367,43 @@ onMounted(load)
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-sm font-medium text-white">软件升级</h2>
-          <p class="mt-2 text-xs leading-5 text-zinc-500">升级由宿主机脚本执行，面板不替换自身容器。当前版本：<span class="font-mono text-zinc-300">{{ info?.version || '—' }}</span>。</p>
+          <p class="mt-2 text-xs leading-5 text-zinc-500">当前版本：<span class="font-mono text-zinc-300">{{ upgradeInfo?.current_version || info?.version || '—' }}</span>。升级会停止旧容器，管理页面短暂不可用。</p>
         </div>
-        <span class="chip">外部执行</span>
+        <span class="chip">宿主机升级</span>
       </div>
-      <pre class="mt-4 overflow-auto rounded-lg border border-edge bg-black/30 p-3 font-mono text-[11px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p class="text-[10px] leading-5 text-zinc-500">宿主机脚本会停止旧容器、备份 <code class="font-mono">data/</code>、拉取目标 ACR 镜像、启动并检查健康状态，失败时自动恢复旧镜像和备份。生产部署需要使用 release 镜像（<code class="font-mono">DOCOMPOSE_IMAGE</code>），并提前在宿主机完成 ACR <code class="font-mono">docker login</code>。面板内一键升级请求与 systemd path 后续接入。</p>
-        <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyUpgradeCommand">复制命令</button>
+      <p class="mt-3 text-[10px] leading-5 text-zinc-500">最新版本记录在公网 GitHub Releases：<a class="text-accent hover:underline" href="https://github.com/jenvan/docompose/releases/latest" target="_blank" rel="noopener">releases/latest</a>。镜像由同版本 tag 发布到阿里云 ACR。</p>
+
+      <div class="mt-4 grid gap-4 lg:grid-cols-2">
+        <div class="rounded-lg border border-edge p-4">
+          <h3 class="text-xs font-medium text-white">常规 Compose 升级</h3>
+          <p class="mt-1 text-[10px] leading-5 text-zinc-500">手动替换镜像，不包含自动备份、健康检查和回滚。生产建议优先使用右侧脚本方式。</p>
+          <pre class="mt-3 max-h-52 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ composeUpgradeCommand }}</pre>
+          <div class="mt-2 flex justify-end"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyCommand(composeUpgradeCommand, 'Compose 升级命令')">复制命令</button></div>
+        </div>
+
+        <div class="rounded-lg border border-edge p-4">
+          <h3 class="text-xs font-medium text-white">systemd 服务升级</h3>
+          <p class="mt-1 text-[10px] leading-5 text-zinc-500">由宿主机 systemd path 执行升级脚本：停止旧容器、备份 data、拉取 ACR 镜像、健康检查并在失败时回滚。</p>
+          <p v-if="upgradeInfo?.pending" class="mt-3 rounded border border-amber-900/60 bg-amber-950/20 p-2 text-xs text-amber-200">已有待处理升级请求：{{ upgradeInfo.requested_version }}</p>
+          <form class="mt-3 space-y-3" @submit.prevent="submitUpgrade">
+            <label class="block"><span class="label">目标版本（v*）</span><input v-model="upgradeForm.version" class="input font-mono" placeholder="v0.2.56" required pattern="v[0-9]+\.[0-9]+\.[0-9]+" /></label>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block"><span class="label">当前密码</span><input v-model="upgradeForm.password" type="password" class="input" autocomplete="current-password" required /></label>
+              <label class="block"><span class="label">TOTP 验证码</span><input v-model="upgradeForm.totp_code" inputmode="numeric" maxlength="6" class="input font-mono" required /></label>
+            </div>
+            <p v-if="!totpEnabled" class="text-[10px] text-amber-300">需先在安全设置中启用 TOTP，升级请求才会被接受。</p>
+            <p v-if="upgradeError" class="text-xs text-red-300">{{ upgradeError }}</p>
+            <p v-if="upgradeNotice" class="text-xs text-emerald-300">{{ upgradeNotice }}</p>
+            <div class="flex justify-end"><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="upgradeBusy || !totpEnabled">{{ upgradeBusy ? '提交中...' : '提交 systemd 升级请求' }}</button></div>
+          </form>
+          <details class="mt-3 border-t border-edge pt-2">
+            <summary class="cursor-pointer text-[10px] text-zinc-500">手动执行宿主机脚本</summary>
+            <pre class="mt-2 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-[10px] leading-5 text-zinc-300">{{ upgradeCommand }}</pre>
+            <div class="mt-2 flex justify-end"><button class="btn-ghost !px-3 !py-1.5 text-xs" @click="copyCommand(upgradeCommand, '宿主机命令')">复制命令</button></div>
+          </details>
+        </div>
       </div>
+      <p class="mt-3 text-[10px] leading-5 text-zinc-500">升级脚本和 systemd 单元需要通过 <code class="font-mono">scripts/install-docompose-upgrade.sh</code> 安装在宿主机；生产部署使用 <code class="font-mono">DOCOMPOSE_IMAGE</code>，并提前完成 ACR <code class="font-mono">docker login</code>。</p>
     </section>
 
     <div v-if="caddyConfigOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @click.self="caddyConfigOpen = false">
