@@ -112,10 +112,27 @@ wait_healthy() {
   done
   return 1
 }
+set_manifest_field() {
+  local file="$1" key="$2" value="$3" tmp
+  [ -f "$file" ] || return 0
+  tmp="${file}.tmp.$$"
+  awk -v k="$key" -v v="$value" '
+    BEGIN { FS=OFS="="; found=0 }
+    $1 == k { print k "=" v; found=1; next }
+    { print }
+    END { if (!found) print k "=" v }
+  ' "$file" > "$tmp"
+  mv "$tmp" "$file"
+}
 set_manifest_status() {
-  local file="$1" status="$2"
-  sed -i.bak "s/^status=.*/status=${status}/" "$file"
-  rm -f "${file}.bak"
+  set_manifest_field "$1" status "$2"
+}
+set_manifest_step() {
+  set_manifest_field "$1" step "$2"
+  set_manifest_field "$1" updated_at "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+}
+finish_manifest() {
+  set_manifest_field "$1" finished_at "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 }
 set_image_env() {
   local image="$1" file="$SRC/.env"
@@ -153,7 +170,11 @@ rollback_image=${rollback_image}
 target_image=${target}
 data_backup=${backup}
 started_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+updated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+finished_at=
+step=starting
 status=started
+error=
 MANIFEST
   printf '%s\n' "$id" >"$STATE_DIR/latest"
 }
@@ -166,21 +187,29 @@ rollback_state() {
   docker image inspect "$rollback_image" >/dev/null 2>&1 || die "rollback image missing: $rollback_image"
   [ -f "$backup/docompose.db" ] || die "rollback data backup is not ready; leaving current container untouched"
   set_manifest_status "$manifest" recovery_required
+  set_manifest_step "$manifest" rolling_back
   log "rolling back to ${rollback_image}"
   compose stop docompose >/dev/null 2>&1 || true
   restore_data "$backup"
   if ! start_image "$rollback_image"; then
     set_manifest_status "$manifest" recovery_required
+    set_manifest_field "$manifest" error "rollback container failed to start"
+    finish_manifest "$manifest"
     log "ERROR: rollback container failed to start"
     return 1
   fi
   if ! wait_healthy; then
     set_manifest_status "$manifest" recovery_required
+    set_manifest_field "$manifest" error "rollback container is unhealthy"
+    finish_manifest "$manifest"
     log "ERROR: rollback container is unhealthy"
     return 1
   fi
   set_image_env "$rollback_image"
   set_manifest_status "$manifest" rolled_back
+  set_manifest_step "$manifest" rolled_back
+  set_manifest_field "$manifest" error ""
+  finish_manifest "$manifest"
   log "rollback succeeded"
 }
 cmd_apply() {
@@ -207,39 +236,64 @@ cmd_apply() {
   old_id="$(image_id "$old_image")" || die "old image not found: $old_image"
   id="$(date -u '+%Y%m%d-%H%M%S')-$$"
   rollback_image="docompose-rollback-${id}"
-  log "preserving old image as ${rollback_image}"
-  docker tag "$old_image" "$rollback_image"
-  log "pulling ${target}"
-  docker pull "$target" || die "pull failed; nothing was changed"
-  target_id="$(image_id "$target")" || die "target image missing after pull"
-  [ "$target_id" != "$old_id" ] || die "target image is identical to the running image"
-
   state="$STATE_DIR/$id"
   manifest="$state/manifest"
   mkdir -p "$state"
   write_manifest "$manifest" "$id" "$old_image" "$rollback_image" "$target" "$state/data"
+  set_manifest_step "$manifest" pulling
+  log "preserving old image as ${rollback_image}"
+  docker tag "$old_image" "$rollback_image"
+  log "pulling ${target}"
+  if ! docker pull "$target"; then
+    set_manifest_status "$manifest" failed
+    set_manifest_field "$manifest" error "pull failed"
+    finish_manifest "$manifest"
+    die "pull failed; nothing was changed"
+  fi
+  if ! target_id="$(image_id "$target")"; then
+    set_manifest_status "$manifest" failed
+    set_manifest_field "$manifest" error "target image missing after pull"
+    finish_manifest "$manifest"
+    die "target image missing after pull"
+  fi
+  if [ "$target_id" = "$old_id" ]; then
+    set_manifest_status "$manifest" failed
+    set_manifest_field "$manifest" error "target image is identical to the running image"
+    finish_manifest "$manifest"
+    die "target image is identical to the running image"
+  fi
 
+  set_manifest_step "$manifest" stopping
   if ! compose stop docompose; then
-    set_manifest_status "$manifest" recovery_required
+    set_manifest_status "$manifest" failed
+    set_manifest_field "$manifest" error "failed to stop old container"
+    finish_manifest "$manifest"
     die "failed to stop old container; no data was changed"
   fi
+  set_manifest_step "$manifest" backing_up
   if ! backup_data "$state"; then
     log "backup failed; attempting to restart old image"
     if start_image "$rollback_image" && wait_healthy; then
       set_image_env "$rollback_image"
       set_manifest_status "$manifest" rolled_back
+      set_manifest_field "$manifest" error "backup failed"
+      finish_manifest "$manifest"
       log "old image restored; data was not replaced"
     else
       set_manifest_status "$manifest" recovery_required
+      set_manifest_field "$manifest" error "backup failed and old image did not restart"
+      finish_manifest "$manifest"
       log "ERROR: failed to restore old image after backup failure"
     fi
     exit 1
   fi
+  set_manifest_step "$manifest" starting_target
   if ! start_image "$target"; then
     log "target failed to start; rolling back"
     rollback_state "$state" || true
     exit 1
   fi
+  set_manifest_step "$manifest" health_check
   if ! wait_healthy; then
     log "target failed health check; rolling back"
     rollback_state "$state" || true
@@ -247,6 +301,8 @@ cmd_apply() {
   fi
   set_image_env "$target"
   set_manifest_status "$manifest" succeeded
+  set_manifest_step "$manifest" finished
+  finish_manifest "$manifest"
   log "upgrade succeeded: ${target}"
 }
 

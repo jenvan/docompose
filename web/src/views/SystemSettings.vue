@@ -1,15 +1,30 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
 
 type UpgradeInfo = {
   current_version: string
   pending: boolean
   requested_version: string
+  systemd_available?: boolean
   latest_version?: string
   latest_image?: string
+  latest_image_digest?: string
   latest_release_url?: string
   latest_error?: string
+  last?: {
+    id?: string
+    status?: string
+    step?: string
+    target_image?: string
+    old_image?: string
+    rollback_image?: string
+    data_backup?: string
+    started_at?: string
+    updated_at?: string
+    finished_at?: string
+    error?: string
+  }
 }
 
 type SystemInfo = {
@@ -63,6 +78,7 @@ const upgradeForm = reactive({ version: '', password: '', totp_code: '' })
 const upgradeBusy = ref(false)
 const upgradeError = ref('')
 const upgradeNotice = ref('')
+let upgradePollTimer: number | undefined
 const upgradeTargetVersion = computed(() => upgradeForm.version.trim() || upgradeInfo.value?.latest_version || upgradeInfo.value?.current_version || info.value?.version || 'vX.Y.Z')
 const composeUpgradeCommand = computed(() => `# 常规 Compose 升级（不包含自动备份与回滚）
 cd /data/docompose
@@ -90,16 +106,60 @@ async function load() {
   }
 }
 
-async function loadUpgrade() {
+async function loadUpgrade(light = false) {
   try {
-    upgradeInfo.value = await api.get<UpgradeInfo>('/system/upgrade')
-    if (upgradeInfo.value.latest_version && !upgradeForm.version) {
-      upgradeForm.version = upgradeInfo.value.latest_version
+    const previous = upgradeInfo.value
+    const next = await api.get<UpgradeInfo>(light ? '/system/upgrade?light=1' : '/system/upgrade')
+    if (light && previous) {
+      next.latest_version = previous.latest_version
+      next.latest_image = previous.latest_image
+      next.latest_image_digest = previous.latest_image_digest
+      next.latest_release_url = previous.latest_release_url
+    }
+    upgradeInfo.value = next
+    if (next.latest_version && !upgradeForm.version) {
+      upgradeForm.version = next.latest_version
     }
   } catch {
-    upgradeInfo.value = null
+    if (!light) upgradeInfo.value = null
   }
 }
+
+function stopUpgradePoll() {
+  if (upgradePollTimer !== undefined) {
+    window.clearInterval(upgradePollTimer)
+    upgradePollTimer = undefined
+  }
+}
+
+function startUpgradePoll(target: string) {
+  stopUpgradePoll()
+  const deadline = Date.now() + 10 * 60 * 1000
+  upgradePollTimer = window.setInterval(async () => {
+    if (Date.now() > deadline) {
+      stopUpgradePoll()
+      upgradeError.value = '升级状态检查超时，请刷新页面或查看宿主机日志'
+      return
+    }
+    try {
+      await loadUpgrade(true)
+    } catch {
+      return
+    }
+    const last = upgradeInfo.value?.last
+    if (!last || !last.target_image || !last.target_image.endsWith(':' + target)) return
+    if (!['succeeded', 'rolled_back', 'recovery_required', 'failed'].includes(last.status || '')) return
+    stopUpgradePoll()
+    if (last.status === 'succeeded') {
+      upgradeNotice.value = `升级成功：${target}`
+    } else {
+      upgradeError.value = `升级未完成（${last.status}${last.error ? '：' + last.error : ''}）`
+    }
+    await loadUpgrade()
+  }, 3000)
+}
+
+onUnmounted(stopUpgradePoll)
 
 async function pushCaddy() {
   pushing.value = true
@@ -151,10 +211,12 @@ async function submitUpgrade() {
       totp_code: upgradeForm.totp_code.trim(),
     })
     upgradeNotice.value = '升级请求已提交。systemd 将执行宿主机升级脚本，管理页面会短暂不可用。'
+    const target = upgradeForm.version.trim()
     upgradeForm.version = ''
     upgradeForm.password = ''
     upgradeForm.totp_code = ''
     await loadUpgrade()
+    startUpgradePoll(target)
   } catch (err) {
     upgradeError.value = (err as Error).message
   } finally {
@@ -376,7 +438,8 @@ onMounted(load)
         <div>
           <h2 class="text-sm font-medium text-white">软件升级</h2>
           <p class="mt-2 text-xs leading-5 text-zinc-500">当前版本：<span class="font-mono text-zinc-300">{{ upgradeInfo?.current_version || info?.version || '—' }}</span>。升级会停止旧容器，管理页面短暂不可用。</p>
-          <p class="mt-1 text-xs leading-5 text-zinc-500">线上最新：<span v-if="upgradeInfo?.latest_version" class="font-mono text-emerald-300">{{ upgradeInfo.latest_version }}</span><span v-else class="text-zinc-500">{{ upgradeInfo?.latest_error || '读取中...' }}</span></p>
+          <p class="mt-1 text-xs leading-5 text-zinc-500">线上最新：<span v-if="upgradeInfo?.latest_version" class="font-mono text-emerald-300">{{ upgradeInfo.latest_version }}</span><span v-else class="text-zinc-500">{{ upgradeInfo?.latest_error || '读取中...' }}</span><span v-if="upgradeInfo?.latest_image_digest" class="ml-2 font-mono text-[10px] text-zinc-600">{{ upgradeInfo.latest_image_digest.slice(0, 19) }}…</span></p>
+          <p v-if="upgradeInfo?.last" class="mt-1 text-[10px] leading-5 text-zinc-500">最近升级：<span class="font-mono text-zinc-300">{{ upgradeInfo.last.status || '—' }}</span><span v-if="upgradeInfo.last.step"> · {{ upgradeInfo.last.step }}</span><span v-if="upgradeInfo.last.finished_at"> · {{ upgradeInfo.last.finished_at }}</span><span v-if="upgradeInfo.last.error" class="text-red-300"> · {{ upgradeInfo.last.error }}</span></p>
         </div>
         <span class="chip">宿主机升级</span>
       </div>
@@ -401,9 +464,10 @@ onMounted(load)
               <label class="block"><span class="label">TOTP 验证码</span><input v-model="upgradeForm.totp_code" inputmode="numeric" maxlength="6" class="input font-mono" required /></label>
             </div>
             <p v-if="!totpEnabled" class="text-[10px] text-amber-300">需先在安全设置中启用 TOTP，升级请求才会被接受。</p>
+            <p v-if="upgradeInfo && upgradeInfo.systemd_available === false" class="text-[10px] text-amber-300">宿主机 systemd 升级单元不可用；请先在宿主机执行安装脚本。</p>
             <p v-if="upgradeError" class="text-xs text-red-300">{{ upgradeError }}</p>
             <p v-if="upgradeNotice" class="text-xs text-emerald-300">{{ upgradeNotice }}</p>
-            <div class="flex justify-end"><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="upgradeBusy || !totpEnabled">{{ upgradeBusy ? '提交中...' : '提交 systemd 升级请求' }}</button></div>
+            <div class="flex justify-end"><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="upgradeBusy || !totpEnabled || upgradeInfo?.systemd_available === false">{{ upgradeBusy ? '提交中...' : '提交 systemd 升级请求' }}</button></div>
           </form>
           <details class="mt-3 border-t border-edge pt-2">
             <summary class="cursor-pointer text-[10px] text-zinc-500">手动执行宿主机脚本</summary>

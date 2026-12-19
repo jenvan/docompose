@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -223,6 +224,29 @@ type hookWebhookInput struct {
 	Enabled         bool              `json:"enabled"`
 }
 
+func (s *Server) validateWebhookTarget(ctx context.Context, stackID int64, restartServices []string) error {
+	if _, err := s.Store.GetStack(ctx, stackID); err != nil {
+		return errors.New("stack not found")
+	}
+	if len(restartServices) == 0 {
+		return nil
+	}
+	services, err := s.Stacks.Catalog(ctx, stackID)
+	if err != nil {
+		return err
+	}
+	known := make(map[string]bool, len(services))
+	for _, svc := range services {
+		known[svc.Name] = true
+	}
+	for _, name := range restartServices {
+		if !known[name] {
+			return fmt.Errorf("restart service %q not found in stack", name)
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
@@ -239,8 +263,8 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_runner", "runner not found")
 		return
 	}
-	if _, err := s.Store.GetStack(r.Context(), in.StackID); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_stack", "stack not found")
+	if err := s.validateWebhookTarget(r.Context(), in.StackID, in.RestartServices); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_target", err.Error())
 		return
 	}
 	token, sec := randomToken(32), randomToken(32)
@@ -275,6 +299,18 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 	}
 	var in hookWebhookInput
 	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" || in.StackID == 0 || in.ExecutorID == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_webhook", "name, stack and runner are required")
+		return
+	}
+	if _, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_runner", "runner not found")
+		return
+	}
+	if err := s.validateWebhookTarget(r.Context(), in.StackID, in.RestartServices); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_target", err.Error())
 		return
 	}
 	paramsJSON, _ := json.Marshal(in.Params)
@@ -344,6 +380,14 @@ func (s *Server) handleListHookWebhookRuns(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
 }
 
+func (s *Server) failHookRun(wb *store.HookWebhook, branch, commit, message string) {
+	run, err := s.Store.CreateHookWebhookRun(context.Background(), wb.ID, branch, commit)
+	if err != nil {
+		return
+	}
+	_ = s.Store.FinishHookWebhookRun(context.Background(), run.ID, "failed", "", message)
+}
+
 func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
@@ -361,18 +405,26 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_signature", "invalid webhook signature")
 		return
 	}
-	ref, commit, branch, repo := parseHookPayload(body)
+	payloadBody, err := hookPayloadBody(r, body)
+	if err != nil {
+		s.failHookRun(wb, "", "", err.Error())
+		writeError(w, http.StatusBadRequest, "invalid_payload", err.Error())
+		return
+	}
+	ref, commit, branch, repo := parseHookPayload(payloadBody)
 	event := r.Header.Get("X-Docompose-Event")
 	if event == "" {
 		event = "push"
 	}
 	exec, err := s.Store.GetHookExecutor(r.Context(), wb.ExecutorID)
 	if err != nil || !exec.Enabled {
+		s.failHookRun(wb, branch, commit, "runner unavailable")
 		writeError(w, http.StatusBadRequest, "runner_unavailable", "runner unavailable")
 		return
 	}
-	reqParams, err := extractRequestParams(exec, body)
+	reqParams, err := extractRequestParams(exec, payloadBody)
 	if err != nil {
+		s.failHookRun(wb, branch, commit, err.Error())
 		writeError(w, http.StatusBadRequest, "invalid_payload", err.Error())
 		return
 	}
@@ -410,6 +462,21 @@ func verifyHookSignature(r *http.Request, body []byte, secretText string) bool {
 	}
 	return false
 }
+func hookPayloadBody(r *http.Request, body []byte) ([]byte, error) {
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/x-www-form-urlencoded") {
+		values, err := url.ParseQuery(string(body))
+		if err != nil {
+			return nil, fmt.Errorf("invalid form payload: %w", err)
+		}
+		payload := values.Get("payload")
+		if strings.TrimSpace(payload) == "" {
+			return nil, errors.New("form payload is missing payload field")
+		}
+		return []byte(payload), nil
+	}
+	return body, nil
+}
+
 func parseHookPayload(body []byte) (ref, commit, branch, repo string) {
 	var p map[string]any
 	_ = json.Unmarshal(body, &p)

@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -385,5 +386,30 @@ func TestTokenPauseResumeDelete(t *testing.T) {
 	}
 	if rec := ci.do(t, "GET", "/api/v1/stacks", nil); rec.Code != 401 {
 		t.Fatalf("deleted auth = %d", rec.Code)
+	}
+}
+
+func TestHookAcceptsJSONAndFormPayloads(t *testing.T) {
+	payload := `{"ref":"refs/heads/main","after":"abc123","repository":{"full_name":"jenvan/puretun"}}`
+	jsonReq := httptest.NewRequest(http.MethodPost, "/api/v1/hooks/test", strings.NewReader(payload))
+	jsonReq.Header.Set("Content-Type", "application/json")
+	jsonBody, err := hookPayloadBody(jsonReq, []byte(payload))
+	if err != nil {
+		t.Fatalf("json payload: %v", err)
+	}
+	ref, commit, branch, repo := parseHookPayload(jsonBody)
+	if ref != "refs/heads/main" || commit != "abc123" || branch != "main" || repo != "jenvan/puretun" {
+		t.Fatalf("json parsed ref=%q commit=%q branch=%q repo=%q", ref, commit, branch, repo)
+	}
+	form := url.Values{"payload": {payload}}.Encode()
+	formReq := httptest.NewRequest(http.MethodPost, "/api/v1/hooks/test", strings.NewReader(form))
+	formReq.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+	formBody, err := hookPayloadBody(formReq, []byte(form))
+	if err != nil {
+		t.Fatalf("form payload: %v", err)
+	}
+	ref, commit, branch, repo = parseHookPayload(formBody)
+	if ref != "refs/heads/main" || commit != "abc123" || branch != "main" || repo != "jenvan/puretun" {
+		t.Fatalf("form parsed ref=%q commit=%q branch=%q repo=%q", ref, commit, branch, repo)
 	}
 }

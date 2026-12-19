@@ -564,8 +564,10 @@ networks:
 - 生产 `docompose` 服务使用 `${DOCOMPOSE_IMAGE}` 指向阿里云 ACR 的发布镜像；本地开发仍可使用 `build:`。
 - 自升级由宿主机脚本执行，不在容器内自替换，不维护 Go helper 镜像。脚本使用 Docker/Compose CLI 管理 Docompose 自身服务，不用于管理业务 Stack。
 - 升级流程：校验锁和运行中的部署 → 保存旧镜像 rollback tag → 拉取目标镜像 → 停止旧容器 → 复制 `data/` → 启动新镜像 → `/healthz`；失败恢复 data 并启动旧镜像。
+- 升级脚本在 manifest 写入 `step`、`updated_at`、`error`、`finished_at`；`${DOCOMPOSE_ROOT}/upgrade` 只读挂载到容器 `/upgrade`，API 展示最近一次升级状态和备份路径。
 - 脚本、systemd path 请求和回滚说明见 `docs/UPGRADE.md`；升级只替换 Docompose 镜像，不重建 Caddy、业务 Stack 或 Runner Stack。
 - 第一版不运行两个 Docompose 共用同一 `data/`，不做双域名蓝绿，不做无人值守自动升级。
+- 生产镜像由 ACR + Runner 发布；GitHub Actions 只负责测试和二进制资产，不再构建 GHCR 镜像。
 
 ### 5.4 首次启动与自举顺序
 

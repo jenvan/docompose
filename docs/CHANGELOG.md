@@ -2,6 +2,20 @@
 
 ## 2026-12-19
 
+### Added
+
+- Webhook 兼容 GitHub form 与 JSON 请求体；解析失败的投递也记录失败 run，便于后台查看原因。
+- 升级脚本记录每一步状态（拉取、停止、备份、启动、健康检查、回滚），`/upgrade` 只读挂载供后台展示最近升级结果；管理端增加 systemd 可用性预检和最近状态。
+- Build Runner 发布 Docompose GitHub Release 的 `latest.json`，包含 ACR 镜像 digest；tag 构建先推送版本镜像，再发布元数据，最后更新 `latest`。
+
+### Changed
+
+- GitHub Actions 不再构建 GHCR 镜像或写 `latest.json`；只负责测试、二进制和 Release 二进制资产。
+- Webhook 保存时校验 Stack service；puretun Webhook 清空 `restart_services`，改为只构建推送镜像。
+- Go Builder 同时支持 `web/` 和 `frontend/` 前端目录。
+
+## 2026-12-19
+
 ### Fixed
 
 - Go Builder 同时识别 `web/` 和 `frontend/` 前端目录，使 puretun 的 webhook 构建能够先生成 `internal/web/dist` 再编译 Go 二进制。

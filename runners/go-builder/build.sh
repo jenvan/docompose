@@ -21,6 +21,13 @@ else
 fi
 IMAGE_NAME="${IMAGE_NAME:-docompose}"
 PACKAGE="${BUILD_PACKAGE:-./cmd/docompose}"
+RELEASE_TAG=""
+case "${DOCOMPOSE_REF:-}" in
+  refs/tags/*)
+    RELEASE_TAG="${DOCOMPOSE_REF#refs/tags/}"
+    TAG="$RELEASE_TAG"
+    ;;
+esac
 TAG="${TAG:-${DOCOMPOSE_COMMIT:-latest}}"
 
 if [ -z "${REPO_URL}" ]; then
@@ -55,8 +62,14 @@ if [ ! -d "$APP_DIR/.git" ]; then
 fi
 
 cd "$APP_DIR"
-git fetch origin "$BRANCH"
-git reset --hard "origin/$BRANCH"
+if [ -n "$RELEASE_TAG" ]; then
+  git fetch origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+  git reset --hard "${RELEASE_TAG}"
+else
+  git fetch origin "$BRANCH"
+  git reset --hard "origin/$BRANCH"
+fi
+SOURCE_COMMIT="$(git rev-parse HEAD)"
 
 for WEB_DIR in web frontend; do
   if [ -f "${WEB_DIR}/package.json" ]; then
@@ -86,4 +99,56 @@ export KO_DEFAULTBASEIMAGE="${KO_DEFAULTBASEIMAGE:-${ALIYUN_REGISTRY}/${ALIYUN_N
 export GIT_COMMIT="${DOCOMPOSE_COMMIT:-$(git rev-parse --short HEAD)}"
 
 echo "building ${KO_DOCKER_REPO}:${TAG} from ${REPO_URL} (${BRANCH})"
-ko build --bare --push --tags "$TAG" --ldflags "-s -w -X main.version=${TAG}" "$PACKAGE"
+BUILD_LOG="$(mktemp)"
+if ! ko build --bare --push --tags "$TAG" --ldflags "-s -w -X main.version=${TAG}" "$PACKAGE" >"$BUILD_LOG" 2>&1; then
+  cat "$BUILD_LOG"
+  exit 1
+fi
+cat "$BUILD_LOG"
+IMAGE_DIGEST="$(grep -Eo 'sha256:[0-9a-f]{64}' "$BUILD_LOG" | tail -n 1 | cut -d: -f2 || true)"
+
+if [ -n "$RELEASE_TAG" ] && [ "$REPO" = "jenvan/docompose" ]; then
+  if [ -z "${GITHUB_RELEASE_TOKEN:-}" ]; then
+    echo "GITHUB_RELEASE_TOKEN is required for Docompose tag releases" >&2
+    exit 1
+  fi
+  if [ -z "$IMAGE_DIGEST" ]; then
+    echo "could not determine image digest for release metadata" >&2
+    exit 1
+  fi
+  MANIFEST="$(mktemp)"
+  cat >"$MANIFEST" <<EOF
+{"version":"${RELEASE_TAG}","image":"${KO_DOCKER_REPO}:${RELEASE_TAG}","image_digest":"sha256:${IMAGE_DIGEST}","source_commit":"${SOURCE_COMMIT}","release_url":"https://github.com/${REPO}/releases/tag/${RELEASE_TAG}"}
+EOF
+  API="https://api.github.com/repos/${REPO}"
+  github_api() {
+    curl -H "Authorization: Bearer ${GITHUB_RELEASE_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"
+  }
+  RELEASE_FILE="$(mktemp)"
+  STATUS="$(github_api -sS --max-time 20 -o "$RELEASE_FILE" -w '%{http_code}' "${API}/releases/tags/${RELEASE_TAG}" || true)"
+  if [ "$STATUS" = "404" ]; then
+    PAYLOAD="$(mktemp)"
+    printf '{"tag_name":"%s","name":"%s","draft":false,"prerelease":false}\n' "$RELEASE_TAG" "$RELEASE_TAG" >"$PAYLOAD"
+    STATUS="$(github_api -sS --max-time 20 -o "$RELEASE_FILE" -w '%{http_code}' -X POST -H "Content-Type: application/json" --data-binary @"$PAYLOAD" "${API}/releases" || true)"
+    rm -f "$PAYLOAD"
+    if [ "$STATUS" = "422" ]; then
+      STATUS="$(github_api -sS --max-time 20 -o "$RELEASE_FILE" -w '%{http_code}' "${API}/releases/tags/${RELEASE_TAG}" || true)"
+    fi
+  fi
+  if [ "$STATUS" != "200" ] && [ "$STATUS" != "201" ]; then
+    echo "failed to resolve GitHub release for ${RELEASE_TAG}: HTTP ${STATUS}" >&2
+    cat "$RELEASE_FILE" >&2
+    exit 1
+  fi
+  UPLOAD_URL="$(jq -r '.upload_url // empty' "$RELEASE_FILE" | sed 's/{?name,label}//')"
+  ASSET_ID="$(jq -r --arg n latest.json '.assets[]? | select(.name == $n) | .id' "$RELEASE_FILE" | head -n 1)"
+  if [ -n "$ASSET_ID" ]; then
+    github_api -fsS --max-time 20 -X DELETE "${API}/releases/assets/${ASSET_ID}" >/dev/null
+  fi
+  github_api -fsS --max-time 20 -X POST -H "Content-Type: application/json" --data-binary @"$MANIFEST" "${UPLOAD_URL}?name=latest.json" >/dev/null
+  echo "published GitHub release metadata for ${RELEASE_TAG} ($SOURCE_COMMIT)"
+  rm -f "$MANIFEST" "$RELEASE_FILE"
+  echo "updating latest tag"
+  ko build --bare --push --tags latest --ldflags "-s -w -X main.version=${TAG}" "$PACKAGE" >/dev/null
+fi
+rm -f "$BUILD_LOG"

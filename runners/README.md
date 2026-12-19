@@ -120,3 +120,17 @@ docker run --rm -v docompose-runners_go-build-cache:/cache alpine sh -c 'rm -rf 
 ```
 
 不要在每次构建后清空，否则构建会明显变慢。
+
+
+## 发布 Docompose GitHub Release
+
+当 push 事件为 `v*` tag、仓库为 `jenvan/docompose` 时，Go Builder 会：
+
+1. 构建并推送 ACR 的版本 tag 镜像；
+2. 创建或更新 GitHub Release；
+3. 上传 `latest.json`（含 version、image、image_digest、source_commit、release_url）；
+4. 最后更新 ACR 的 `latest` tag。
+
+Runner 环境需要 `GITHUB_RELEASE_TOKEN`，使用 fine-grained PAT，至少授予当前仓库 Repository contents: Read and write。该 token 不写入日志，也不放在仓库中。
+
+其他仓库保持“只构建镜像”，不会发布 GitHub Release。

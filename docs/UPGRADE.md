@@ -13,7 +13,7 @@ image: ${DOCOMPOSE_IMAGE:?set DOCOMPOSE_IMAGE}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
-- 最新版本记录在 GitHub Releases，发布资产 `latest.json` 包含版本、ACR 镜像 tag、source commit 和 release URL；
+- 最新版本记录在 GitHub Releases，发布资产 `latest.json` 包含版本、ACR 镜像 tag、image_digest、source commit 和 release URL；
 - ACR 中存在 `jenvan/alpine:3.22`，Go Builder 以它作为运行时基础镜像（Docompose 需要 root 与 wget）；
 - 只使用不可变发布 tag，不使用 `latest`；
 - 宿主机可执行 `docker compose`、`curl`、`flock`、`python3`。
@@ -100,7 +100,7 @@ sudo /usr/local/sbin/docompose-upgrade status
 - systemd 服务升级表单：填写目标 `v*` 版本、当前密码和 TOTP，提交后写入同一 request 文件；
 - GitHub Releases 的 `latest.json` 最新版本链接。
 
-按钮只写 request 文件，不在浏览器或 Docompose 容器内执行升级；实际替换仍由宿主机 systemd + shell 脚本完成。
+按钮只写 request 文件，不在浏览器或 Docompose 容器内执行升级；实际替换仍由宿主机 systemd + shell 脚本完成。安装脚本会写入 `upgrade/capabilities` 标记；管理端在其不存在时禁用按钮并提示先安装 systemd 单元。
 
 ## systemd 请求方式
 

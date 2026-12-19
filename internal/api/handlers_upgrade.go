@@ -19,15 +19,17 @@ import (
 var upgradeVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
 const (
+	upgradeStateRoot         = "/upgrade"
 	latestUpgradeManifestURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
 	latestUpgradeAPIURL      = "https://api.github.com/repos/jenvan/docompose/releases/latest"
 	latestUpgradeImageBase   = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
 )
 
 type latestUpgrade struct {
-	Version    string `json:"version"`
-	Image      string `json:"image"`
-	ReleaseURL string `json:"release_url"`
+	Version     string `json:"version"`
+	Image       string `json:"image"`
+	ImageDigest string `json:"image_digest"`
+	ReleaseURL  string `json:"release_url"`
 }
 
 func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
@@ -105,6 +107,34 @@ func (s *Server) upgradeRequestPath() string {
 	return filepath.Join(s.Config.Data.Dir, ".upgrade-request")
 }
 
+func upgradeSystemdAvailable() bool {
+	body, err := os.ReadFile(filepath.Join(upgradeStateRoot, "capabilities"))
+	return err == nil && strings.Contains(string(body), "systemd=1")
+}
+
+func readUpgradeManifest() map[string]string {
+	idBytes, err := os.ReadFile(filepath.Join(upgradeStateRoot, "latest"))
+	if err != nil {
+		return nil
+	}
+	id := strings.TrimSpace(string(idBytes))
+	if id == "" || strings.ContainsAny(id, `/\`) {
+		return nil
+	}
+	body, err := os.ReadFile(filepath.Join(upgradeStateRoot, id, "manifest"))
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(body), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if ok {
+			out[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+	return out
+}
+
 func (s *Server) handleGetUpgrade(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
@@ -117,13 +147,18 @@ func (s *Server) handleGetUpgrade(w http.ResponseWriter, r *http.Request) {
 		"current_version":   Version,
 		"pending":           requested != "",
 		"requested_version": requested,
+		"systemd_available": upgradeSystemdAvailable(),
+		"last":              readUpgradeManifest(),
 	}
-	if latest, err := fetchLatestUpgrade(r.Context()); err == nil {
-		response["latest_version"] = latest.Version
-		response["latest_image"] = latest.Image
-		response["latest_release_url"] = latest.ReleaseURL
-	} else {
-		response["latest_error"] = "暂时无法读取 GitHub Releases 最新版本"
+	if r.URL.Query().Get("light") != "1" {
+		if latest, err := fetchLatestUpgrade(r.Context()); err == nil {
+			response["latest_version"] = latest.Version
+			response["latest_image"] = latest.Image
+			response["latest_image_digest"] = latest.ImageDigest
+			response["latest_release_url"] = latest.ReleaseURL
+		} else {
+			response["latest_error"] = "暂时无法读取 GitHub Releases 最新版本"
+		}
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -139,6 +174,10 @@ func (s *Server) handleRequestUpgrade(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	if !upgradeSystemdAvailable() {
+		writeError(w, http.StatusServiceUnavailable, "systemd_unavailable", "host systemd upgrade path is not installed; run scripts/install-docompose-upgrade.sh on the host")
 		return
 	}
 	version := strings.TrimSpace(in.Version)
