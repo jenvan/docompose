@@ -161,6 +161,17 @@ func (s *Server) handleDeleteStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deleteFiles := r.URL.Query().Get("delete_files") == "true" || r.URL.Query().Get("delete_files") == "1"
+	hooks, err := s.Store.ListHookWebhooks(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "hook_list_failed", err.Error())
+		return
+	}
+	for _, hook := range hooks {
+		if hook.StackID == id {
+			writeError(w, http.StatusConflict, "stack_in_use_by_webhooks", "stack is referenced by webhook "+hook.Name+"; change or delete the webhook first")
+			return
+		}
+	}
 	if err := s.Stacks.Delete(r.Context(), id, deleteFiles); err != nil {
 		writeStackError(w, err)
 		return

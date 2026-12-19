@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+### Fixed
+
+- 删除 Stack 前检查关联 Webhook，避免删除目标 Stack 时级联删除 Webhook 和全部执行记录；当前 build-docompose / build-puretun 已从升级备份恢复并改挂到 runner Stack。
+
+## 2026-12-19
+
 ### Added
 
 - 泛域名站点支持“同时包含根域名”复选框：`*.niuren.cn` 可同时匹配根域 `niuren.cn`，根域仍参与全局唯一校验。
