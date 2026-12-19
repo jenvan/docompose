@@ -16,6 +16,7 @@ const routes = [
   { path: '/system/automation', component: () => import('./views/SystemAutomation.vue'), meta: { layout: 'shell' } },
   { path: '/system/audit', component: () => import('./views/SystemAudit.vue'), meta: { layout: 'shell' } },
   { path: '/system/settings', component: () => import('./views/SystemSettings.vue'), meta: { layout: 'shell' } },
+  { path: '/system/about', component: () => import('./views/SystemAbout.vue'), meta: { layout: 'shell' } },
   { path: '/:pathMatch(.*)*', component: () => import('./views/NotFound.vue'), meta: { layout: 'shell' } },
 ]
 

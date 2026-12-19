@@ -29,6 +29,9 @@ defineProps<{ name: string; size?: number }>()
     <template v-else-if="name === 'chevron'">
       <path d="m9 18 6-6-6-6" />
     </template>
+    <template v-else-if="name === 'info'">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7h.01" />
+    </template>
     <template v-else-if="name === 'automation'">
       <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
     </template>

@@ -174,6 +174,7 @@ async function doLogout() {
         <router-link to="/system/backup" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/backup' }"><Icon name="system" :size="16" /><span class="text-sm">备份</span></router-link>
         <router-link to="/system/audit" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/audit' }"><Icon name="shield" :size="16" /><span class="text-sm">审计</span></router-link>
         <router-link to="/system/settings" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/settings' }"><Icon name="system" :size="16" /><span class="text-sm">设置</span></router-link>
+        <router-link to="/system/about" class="context-item" @click="mobilePanel = false" :class="{ active: route.path === '/system/about' }"><Icon name="info" :size="16" /><span class="text-sm">关于</span></router-link>
       </div>
 
       <div class="border-t border-edge p-3">
