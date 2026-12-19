@@ -269,7 +269,7 @@ onMounted(load)
       </section>
     </template>
 
-    <template v-else>
+    <template v-else-if="tab === 'webhooks'">
       <div v-if="webhookModal" class="fixed inset-0 z-50 overflow-auto bg-black/60 p-4">
       <section class="card mx-auto my-8 w-full max-w-4xl p-5">
         <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2><button type="button" class="btn-ghost !px-2 !py-1 text-lg leading-none" title="关闭" @click="resetWebhook">×</button></div>
