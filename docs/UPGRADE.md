@@ -67,7 +67,7 @@ sudo /usr/local/sbin/docompose-upgrade apply crpi-mvl2ekt92j8iofou.cn-shenzhen.p
 失败：恢复 data/，启动旧镜像，恢复健康
 ```
 
-升级期间管理后台会短暂不可用；旧容器停止后不再有写操作。
+升级期间管理后台会短暂不可用；旧容器停止后不再有写操作。升级成功后会更新 `DOCOMPOSE_IMAGE`，回滚成功后恢复旧镜像，后续手动执行 `docker compose` 时不会退回旧版本。
 
 ## 回滚与恢复
 

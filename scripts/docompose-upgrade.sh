@@ -117,6 +117,16 @@ set_manifest_status() {
   sed -i.bak "s/^status=.*/status=${status}/" "$file"
   rm -f "${file}.bak"
 }
+set_image_env() {
+  local image="$1" file="$SRC/.env"
+  if [ -f "$file" ] && grep -q '^DOCOMPOSE_IMAGE=' "$file"; then
+    sed -i.bak "s|^DOCOMPOSE_IMAGE=.*|DOCOMPOSE_IMAGE=${image}|" "$file"
+    rm -f "${file}.bak"
+  else
+    printf '\nDOCOMPOSE_IMAGE=%s\n' "$image" >>"$file"
+  fi
+  chmod 600 "$file"
+}
 start_image() {
   local image="$1"
   DOCOMPOSE_IMAGE="$image" compose up -d --no-deps --no-build --pull never --force-recreate docompose
@@ -169,6 +179,7 @@ rollback_state() {
     log "ERROR: rollback container is unhealthy"
     return 1
   fi
+  set_image_env "$rollback_image"
   set_manifest_status "$manifest" rolled_back
   log "rollback succeeded"
 }
@@ -215,6 +226,7 @@ cmd_apply() {
   if ! backup_data "$state"; then
     log "backup failed; attempting to restart old image"
     if start_image "$rollback_image" && wait_healthy; then
+      set_image_env "$rollback_image"
       set_manifest_status "$manifest" rolled_back
       log "old image restored; data was not replaced"
     else
@@ -233,6 +245,7 @@ cmd_apply() {
     rollback_state "$state" || true
     exit 1
   fi
+  set_image_env "$target"
   set_manifest_status "$manifest" succeeded
   log "upgrade succeeded: ${target}"
 }
