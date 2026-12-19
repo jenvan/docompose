@@ -8,7 +8,7 @@ GitHub Actions workflow：[`.github/workflows/ci.yml`](../.github/workflows/ci.y
 |---|---|
 | Pull Request | 测试、vet、前端构建；不构建二进制和镜像 |
 | push `main` | 测试、vet、前端构建；不构建二进制和镜像 |
-| push `v*` tag | 测试后构建二进制，创建/更新 GitHub Release 二进制资产；Runner 构建 ACR 镜像并发布 latest.json |
+| push `v*` tag | 测试后构建二进制，创建/更新 GitHub Release 二进制资产；Runner 构建 ACR 镜像并更新 `release-meta` 分支 |
 | `workflow_dispatch` | 手动执行测试；非 tag 不构建二进制和镜像 |
 
 ## 构建产物
@@ -29,7 +29,6 @@ crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose:<tag
 workflow 使用 `GITHUB_TOKEN`：
 
 - `contents: write`：tag 时创建/更新 Release 的二进制资产。
-- Runner 使用 `GITHUB_RELEASE_TOKEN` 创建/更新 Release 并写入 `latest.json`。
 
 Fork PR 的 token 无写权限。GitHub Actions 不作为生产镜像或版本元数据的权威来源。
 
@@ -62,7 +61,15 @@ git push origin v0.1.0
 tag 推送会触发：
 
 1. GitHub Actions 尝试构建 macOS arm64/Linux amd64 二进制并创建/更新 GitHub Release 的二进制资产；
-2. Build Runner 从 tag 构建 ACR 镜像，推送 `:<tag>`；如果配置了 `GITHUB_RELEASE_TOKEN`，创建/更新 GitHub Release 并写入包含 image_digest 的 `latest.json`；未配置时跳过 metadata，最后由 GitHub Actions 写入不含 digest 的 fallback `latest.json`；
-3. GitHub Actions 不构建 GHCR 镜像；Runner 配置 token 后由 Runner 写 `latest.json`，否则 Actions 写 fallback metadata。
+2. Build Runner 从 tag 构建 ACR 镜像，推送 `:<tag>`，然后使用仓库 Deploy Key 将 `latest.json` 提交到 `release-meta` 分支，最后更新 `latest` tag；
+3. GitHub Actions 不构建 GHCR 镜像，也不写 `latest.json`。
 
-Runner 的 `GITHUB_RELEASE_TOKEN` 使用 fine-grained PAT，至少 Repository contents: Read and write；优先只给它当前仓库的 Contents 权限。未配置 token 时 tag 构建仍会成功并更新 ACR `latest`，但 Release 中没有 digest 字段。
+公网版本记录：
+
+```text
+https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json
+```
+
+内容包含 version、ACR image、image_digest、source_commit、release_url。该方案不需要 GitHub API token；Runner 使用已有的读写 Deploy Key 推送元数据分支。
+
+`release-meta` 分支更新会产生 push webhook，`build-docompose` 的触发过滤应设置为 `v*`，避免再次构建。

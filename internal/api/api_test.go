@@ -413,3 +413,23 @@ func TestHookAcceptsJSONAndFormPayloads(t *testing.T) {
 		t.Fatalf("form parsed ref=%q commit=%q branch=%q repo=%q", ref, commit, branch, repo)
 	}
 }
+
+func TestRefFilterGlob(t *testing.T) {
+	cases := []struct {
+		filter, branch, ref string
+		want                bool
+	}{
+		{"", "main", "refs/heads/main", true},
+		{"v*", "v0.2.62", "refs/tags/v0.2.62", true},
+		{"v*", "main", "refs/heads/main", false},
+		{"main,v*", "main", "refs/heads/main", true},
+		{"release/*", "release/next", "refs/heads/release/next", true},
+		{"refs/tags/v*", "v0.2.62", "refs/tags/v0.2.62", true},
+		{"release-meta", "", "refs/heads/release-meta", false},
+	}
+	for _, c := range cases {
+		if got := matchRefFilter(c.filter, c.branch, c.ref); got != c.want {
+			t.Fatalf("filter=%q branch=%q ref=%q got=%v want=%v", c.filter, c.branch, c.ref, got, c.want)
+		}
+	}
+}

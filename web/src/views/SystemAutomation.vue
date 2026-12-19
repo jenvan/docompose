@@ -6,7 +6,7 @@ type HookParam = { key: string; source: string; type: string; required: boolean;
 type Runner = { id: number; name: string; stack_id: number; service_name: string; script_path: string; required_params: string; params: HookParam[]; timeout_seconds: number; enabled: boolean }
 type Stack = { id: number; name: string }
 type Service = { name: string }
-type Webhook = { id: number; name: string; stack_id: number; executor_id: number; restart_services: string[]; params: Record<string, string>; verify_signature: boolean; enabled: boolean; webhook_url: string; secret?: string }
+type Webhook = { id: number; name: string; stack_id: number; executor_id: number; branch_filter: string; restart_services: string[]; params: Record<string, string>; verify_signature: boolean; enabled: boolean; webhook_url: string; secret?: string }
 type Run = { id: number; status: string; branch: string; commit: string; error: string; started_at: string }
 
 const tab = ref<'runners' | 'webhooks'>('runners')
@@ -23,7 +23,7 @@ const saving = ref(false)
 const runnerForm = reactive({ name: '', stack_id: 0, service_name: '', script_path: '', required_params: '', params: [] as HookParam[], timeout_seconds: 600, enabled: true })
 const editRunnerID = ref<number | null>(null)
 
-const webhookForm = reactive({ name: '', stack_id: 0, executor_id: 0, restart_services: [] as string[], params: {} as Record<string, string>, verify_signature: true, enabled: true })
+const webhookForm = reactive({ name: '', stack_id: 0, executor_id: 0, branch_filter: '', restart_services: [] as string[], params: {} as Record<string, string>, verify_signature: true, enabled: true })
 const editWebhookID = ref<number | null>(null)
 const webhookSecret = ref('')
 const runsWebhookID = ref(0)
@@ -136,13 +136,13 @@ async function removeRunner(e: Runner) {
 function resetWebhook() {
   editWebhookID.value = null; webhookSecret.value = ''
   webhookModal.value = false
-  Object.assign(webhookForm, { name: '', stack_id: 0, executor_id: 0, restart_services: [], params: {}, verify_signature: true, enabled: true })
+  Object.assign(webhookForm, { name: '', stack_id: 0, executor_id: 0, branch_filter: '', restart_services: [], params: {}, verify_signature: true, enabled: true })
   services.value = []
 }
 async function editWebhook(w: Webhook) {
   editWebhookID.value = w.id; webhookSecret.value = ''
   webhookModal.value = true
-  Object.assign(webhookForm, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, restart_services: [...(w.restart_services || [])], params: { ...(w.params || {}) }, verify_signature: w.verify_signature, enabled: w.enabled })
+  Object.assign(webhookForm, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, branch_filter: w.branch_filter || '', restart_services: [...(w.restart_services || [])], params: { ...(w.params || {}) }, verify_signature: w.verify_signature, enabled: w.enabled })
   await loadWebhookGroups()
 }
 async function saveWebhook() {
@@ -165,7 +165,7 @@ async function removeWebhook(w: Webhook) {
 async function toggleWebhook(w: Webhook) {
   error.value = ''
   try {
-    const data = await api.put<{ webhook: Webhook }>(`/hook-webhooks/${w.id}`, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, restart_services: w.restart_services, params: w.params, verify_signature: w.verify_signature, enabled: !w.enabled })
+    const data = await api.put<{ webhook: Webhook }>(`/hook-webhooks/${w.id}`, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, branch_filter: w.branch_filter, restart_services: w.restart_services, params: w.params, verify_signature: w.verify_signature, enabled: !w.enabled })
     const i = webhooks.value.findIndex((x) => x.id === w.id)
     if (i >= 0) webhooks.value[i] = data.webhook
   } catch (err) { error.value = (err as Error).message }
@@ -174,7 +174,7 @@ async function toggleWebhook(w: Webhook) {
 async function toggleVerify(w: Webhook) {
   error.value = ''
   try {
-    const data = await api.put<{ webhook: Webhook }>(`/hook-webhooks/${w.id}`, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, restart_services: w.restart_services, params: w.params, verify_signature: !w.verify_signature, enabled: w.enabled })
+    const data = await api.put<{ webhook: Webhook }>(`/hook-webhooks/${w.id}`, { name: w.name, stack_id: w.stack_id, executor_id: w.executor_id, branch_filter: w.branch_filter, restart_services: w.restart_services, params: w.params, verify_signature: !w.verify_signature, enabled: w.enabled })
     const i = webhooks.value.findIndex((x) => x.id === w.id)
     if (i >= 0) webhooks.value[i] = data.webhook
   } catch (err) { error.value = (err as Error).message }
@@ -255,6 +255,7 @@ onMounted(load)
         <div class="flex items-center justify-between"><h2 class="text-sm font-medium text-white">{{ editWebhookID ? '编辑 Webhook' : '新建 Webhook' }}</h2><button type="button" class="btn-ghost !px-2 !py-1 text-lg leading-none" title="关闭" @click="resetWebhook">×</button></div>
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="saveWebhook">
           <label class="block"><span class="label">名称</span><input v-model="webhookForm.name" class="input" placeholder="demo-main" required /></label>
+          <label class="block"><span class="label">触发过滤（分支/tag，可选）</span><input v-model="webhookForm.branch_filter" class="input font-mono" placeholder="main,v*（留空表示全部）" /></label>
           <label class="block"><span class="label">Runner</span><select v-model.number="webhookForm.executor_id" class="input" required><option :value="0">选择 Runner</option><option v-for="r in runners.filter(x => x.enabled)" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
           <div class="relative block lg:col-span-2">
             <span class="label">重启 service</span>

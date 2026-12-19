@@ -45,7 +45,7 @@ chmod 600 runner.env
 `runner.env` 支持：
 
 - `GIT_SSH_KEY_B64`：base64 编码的 SSH 私钥，可访问该账号下仓库；
-- 或 `REPO_URL` + `GIT_USERNAME` + `GIT_TOKEN`；
+- 或 `REPO` 使用完整 Git URL + `GIT_USERNAME` + `GIT_TOKEN`；
 - `ALIYUN_REGISTRY`、`ALIYUN_NAMESPACE`、`ALIYUN_USERNAME`、`ALIYUN_PASSWORD`。
 
 代码根目录默认 `/data/code`，容器内为 `/workspace`：
@@ -75,7 +75,7 @@ Webhook 配置参数：
 | `TAG` | 镜像 tag，可选 | `main-abc1234` |
 | `BUILD_PACKAGE` | Go 包路径，可选 | `./cmd/docompose` |
 
-`REPO_URL` 也可通过 Webhook 参数覆盖。
+`REPO` 必填，支持 `owner/repo` 或完整 Git URL；不再有单独的 `REPO_URL` 参数。
 
 ### deploy-runner
 
@@ -122,15 +122,14 @@ docker run --rm -v docompose-runners_go-build-cache:/cache alpine sh -c 'rm -rf 
 不要在每次构建后清空，否则构建会明显变慢。
 
 
-## 发布 Docompose GitHub Release
+## 发布元数据分支
 
 当 push 事件为 `v*` tag、仓库为 `jenvan/docompose` 时，Go Builder 会：
 
 1. 构建并推送 ACR 的版本 tag 镜像；
-2. 创建或更新 GitHub Release；
-3. 上传 `latest.json`（含 version、image、image_digest、source_commit、release_url）；
-4. 最后更新 ACR 的 `latest` tag。
+2. 使用 Webhook 配置的读写 Deploy Key，将 `latest.json`（含 version、image、image_digest、source_commit、release_url）提交到 `release-meta` 分支；
+3. 最后更新 ACR 的 `latest` tag。
 
-Runner 环境配置 `GITHUB_RELEASE_TOKEN` 后发布 metadata；这是 fine-grained PAT，至少授予当前仓库 Repository contents: Read and write。未配置时跳过 metadata，由 GitHub Actions 生成不带 digest 的 fallback latest.json。该 token 不写入日志，也不放在仓库中。
+不需要 GitHub API token。`release-meta` 分支更新会触发 push webhook，因此 `build-docompose` 必须使用触发过滤（例如 `v*`）排除该分支。
 
 其他仓库保持“只构建镜像”，不会发布 GitHub Release。

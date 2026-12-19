@@ -3,23 +3,23 @@ set -eu
 
 : "${APP_NAME:?APP_NAME is required}"
 : "${BRANCH:?BRANCH is required}"
+: "${REPO:?REPO is required}"
 
 case "$APP_NAME" in
   ''|.*|*[!A-Za-z0-9._-]*) echo "invalid APP_NAME" >&2; exit 64 ;;
 esac
 APP_DIR="${WORKSPACE_ROOT:-/workspace}/${APP_NAME}"
 
-REPO="${REPO:-}"
-if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
-  REPO_URL="${REPO_URL:-git@${GIT_HOST:-github.com}:${REPO}.git}"
-else
-  REPO_URL="${REPO_URL:-https://${GIT_HOST:-github.com}/${REPO}.git}"
-fi
-
-if [ -z "${REPO_URL}" ]; then
-  echo "REPO or REPO_URL is required" >&2
-  exit 64
-fi
+case "$REPO" in
+  *://*|git@*) REPO_URL="$REPO" ;;
+  *)
+    if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
+      REPO_URL="git@${GIT_HOST:-github.com}:${REPO}.git"
+    else
+      REPO_URL="https://${GIT_HOST:-github.com}/${REPO}.git"
+    fi
+    ;;
+esac
 
 if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
   mkdir -p /root/.ssh

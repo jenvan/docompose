@@ -2,6 +2,14 @@
 
 ## 2026-12-19
 
+### Changed
+
+- Runner 版本元数据改为通过 Deploy Key 推送到 `release-meta` 分支的 `latest.json`，不再需要 GitHub API token；GitHub Release 保留二进制资产。
+- Webhook 增加可选的触发过滤（分支/tag，glob，逗号分隔）；未命中记录 skipped run，不调用 Runner；`build-docompose` 使用 `v*`，避免 `release-meta` 再次触发构建。
+- `REPO` 合并原 `REPO_URL`，必填，支持 `owner/repo` 或完整 Git URL；Go Builder 和 Deploy Runner 同步清理。
+
+## 2026-12-19
+
 ### Added
 
 - Webhook 兼容 GitHub form 与 JSON 请求体；解析失败的投递也记录失败 run，便于后台查看原因。

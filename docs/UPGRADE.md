@@ -13,7 +13,7 @@ image: ${DOCOMPOSE_IMAGE:?set DOCOMPOSE_IMAGE}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
-- 最新版本记录在 GitHub Releases；配置 `GITHUB_RELEASE_TOKEN` 后 Runner 写入包含 image_digest 的 `latest.json`，未配置时由 GitHub Actions 写入不含 digest 的 fallback `latest.json`；
+- 最新版本记录在 GitHub 的 `release-meta` 分支；Runner 使用 Deploy Key 写入 `latest.json`，包含 image_digest；
 - ACR 中存在 `jenvan/alpine:3.22`，Go Builder 以它作为运行时基础镜像（Docompose 需要 root 与 wget）；
 - 只使用不可变发布 tag，不使用 `latest`；
 - 宿主机可执行 `docker compose`、`curl`、`flock`、`python3`。
@@ -50,7 +50,7 @@ DOCOMPOSE_IMAGE_REPO=crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/
 其他服务器可查询：
 
 ```text
-https://github.com/jenvan/docompose/releases/latest/download/latest.json
+https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json
 ```
 
 ## 手动升级
@@ -98,7 +98,7 @@ sudo /usr/local/sbin/docompose-upgrade status
 
 - 常规 Compose 升级命令（手动、无自动备份/回滚）；
 - systemd 服务升级表单：填写目标 `v*` 版本、当前密码和 TOTP，提交后写入同一 request 文件；
-- GitHub Releases 的 `latest.json` 最新版本链接。
+- `release-meta` 分支的 `latest.json` 最新版本链接。
 
 按钮只写 request 文件，不在浏览器或 Docompose 容器内执行升级；实际替换仍由宿主机 systemd + shell 脚本完成。安装脚本会写入 `upgrade/capabilities` 标记；管理端在其不存在时禁用按钮并提示先安装 systemd 单元。
 

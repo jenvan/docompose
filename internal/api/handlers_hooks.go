@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -188,7 +189,7 @@ func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhoo
 	if services == nil {
 		services = []string{}
 	}
-	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
+	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, BranchFilter: w.BranchFilter, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
 	if token != "" {
 		v.WebhookURL = "/api/v1/hooks/" + token
 	}
@@ -277,7 +278,7 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 	if in.VerifySignature != nil {
 		verify = *in.VerifySignature
 	}
-	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), VerifySignature: verify, Enabled: in.Enabled})
+	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, BranchFilter: in.BranchFilter, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), VerifySignature: verify, Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_create_failed", err.Error())
 		return
@@ -316,7 +317,7 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsJSON, _ := json.Marshal(in.Params)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
-	old.Name, old.StackID, old.ExecutorID, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, string(services), paramsEnc, in.Enabled
+	old.Name, old.StackID, old.ExecutorID, old.BranchFilter, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, in.BranchFilter, string(services), paramsEnc, in.Enabled
 	if in.VerifySignature != nil {
 		old.VerifySignature = *in.VerifySignature
 	}
@@ -380,6 +381,36 @@ func (s *Server) handleListHookWebhookRuns(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
 }
 
+func (s *Server) skipHookRun(wb *store.HookWebhook, branch, commit, message string) *store.HookWebhookRun {
+	run, err := s.Store.CreateHookWebhookRun(context.Background(), wb.ID, branch, commit)
+	if err != nil {
+		return nil
+	}
+	_ = s.Store.FinishHookWebhookRun(context.Background(), run.ID, "skipped", "", message)
+	return run
+}
+
+func matchRefFilter(filter, branch, ref string) bool {
+	if strings.TrimSpace(filter) == "" {
+		return true
+	}
+	for _, pattern := range strings.Split(filter, ",") {
+		pattern = strings.TrimSpace(pattern)
+		if pattern == "" {
+			continue
+		}
+		if ok, _ := path.Match(pattern, branch); ok {
+			return true
+		}
+		if ref != "" {
+			if ok, _ := path.Match(pattern, ref); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *Server) failHookRun(wb *store.HookWebhook, branch, commit, message string) {
 	run, err := s.Store.CreateHookWebhookRun(context.Background(), wb.ID, branch, commit)
 	if err != nil {
@@ -415,6 +446,15 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	event := r.Header.Get("X-Docompose-Event")
 	if event == "" {
 		event = "push"
+	}
+	if !matchRefFilter(wb.BranchFilter, branch, ref) {
+		run := s.skipHookRun(wb, branch, commit, "ref filter did not match: "+wb.BranchFilter)
+		runID := int64(0)
+		if run != nil {
+			runID = run.ID
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"run_id": runID, "skipped": true})
+		return
 	}
 	exec, err := s.Store.GetHookExecutor(r.Context(), wb.ExecutorID)
 	if err != nil || !exec.Enabled {

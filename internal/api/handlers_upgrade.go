@@ -19,10 +19,11 @@ import (
 var upgradeVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
 const (
-	upgradeStateRoot         = "/upgrade"
-	latestUpgradeManifestURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
-	latestUpgradeAPIURL      = "https://api.github.com/repos/jenvan/docompose/releases/latest"
-	latestUpgradeImageBase   = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
+	upgradeStateRoot       = "/upgrade"
+	latestUpgradeBranchURL = "https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json"
+	latestUpgradeLegacyURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
+	latestUpgradeAPIURL    = "https://api.github.com/repos/jenvan/docompose/releases/latest"
+	latestUpgradeImageBase = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
 )
 
 type latestUpgrade struct {
@@ -33,17 +34,21 @@ type latestUpgrade struct {
 }
 
 func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
-	latest, err := fetchLatestManifest(ctx)
+	latest, err := fetchLatestManifest(ctx, latestUpgradeBranchURL)
+	if err == nil {
+		return latest, nil
+	}
+	latest, err = fetchLatestManifest(ctx, latestUpgradeLegacyURL)
 	if err == nil {
 		return latest, nil
 	}
 	return fetchLatestReleaseAPI(ctx)
 }
 
-func fetchLatestManifest(ctx context.Context) (*latestUpgrade, error) {
+func fetchLatestManifest(ctx context.Context, url string) (*latestUpgrade, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestUpgradeManifestURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
