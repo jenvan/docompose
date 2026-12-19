@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Fixed
+
+- 新建应用界面重新提供“表单 / 粘贴 compose/.env”切换；可直接粘贴完整 compose.yaml 和 .env 创建 Stack。
+- puretun 构建配置改为推送 `latest`，修复生产 compose 拉取 `puretun:latest` 时 manifest unknown 的问题。
+
+## 2026-12-19
+
 ### Changed
 
 - Runner 版本元数据改为通过 Deploy Key 推送到 `release-meta` 分支的 `latest.json`，不再需要 GitHub API token；GitHub Release 保留二进制资产。

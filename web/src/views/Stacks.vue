@@ -153,6 +153,13 @@ function statusClass(s: string) {
         <button class="btn-ghost" @click="router.replace('/stacks')">取消</button>
       </div>
       <form class="space-y-4" @submit.prevent="create">
+        <div class="flex items-center justify-between">
+          <span class="label !m-0">创建方式</span>
+          <div class="inline-flex rounded-lg border border-edge p-0.5">
+            <button type="button" class="btn-ghost !px-3 !py-1 text-xs" :class="createMode === 'form' ? '!bg-white/10 !text-white' : ''" @click="createMode = 'form'">表单</button>
+            <button type="button" class="btn-ghost !px-3 !py-1 text-xs" :class="createMode === 'source' ? '!bg-white/10 !text-white' : ''" @click="createMode = 'source'">粘贴 compose/.env</button>
+          </div>
+        </div>
         <label class="block"><span class="label">名称</span><input v-model="form.name" class="input" placeholder="my-stack" required pattern="[a-z0-9][a-z0-9_-]*" /></label>
         <div v-if="createMode === 'form'" class="grid gap-4 sm:grid-cols-2">
           <label class="block"><span class="label">service 名称</span><input v-model="composeForm.service" class="input font-mono" placeholder="web" /></label>
