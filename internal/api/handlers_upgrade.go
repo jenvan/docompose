@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,11 +20,12 @@ import (
 var upgradeVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
 const (
-	upgradeStateRoot       = "/upgrade"
-	latestUpgradeBranchURL = "https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json"
-	latestUpgradeLegacyURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
-	latestUpgradeAPIURL    = "https://api.github.com/repos/jenvan/docompose/releases/latest"
-	latestUpgradeImageBase = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
+	upgradeStateRoot          = "/upgrade"
+	latestUpgradeBranchURL    = "https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json"
+	latestUpgradeBranchAPIURL = "https://api.github.com/repos/jenvan/docompose/contents/latest.json?ref=release-meta"
+	latestUpgradeLegacyURL    = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
+	latestUpgradeAPIURL       = "https://api.github.com/repos/jenvan/docompose/releases/latest"
+	latestUpgradeImageBase    = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
 )
 
 type latestUpgrade struct {
@@ -34,15 +36,60 @@ type latestUpgrade struct {
 }
 
 func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
-	latest, err := fetchLatestManifest(ctx, latestUpgradeBranchURL)
-	if err == nil {
+	if latest, err := fetchLatestBranchAPI(ctx); err == nil {
 		return latest, nil
 	}
-	latest, err = fetchLatestManifest(ctx, latestUpgradeLegacyURL)
-	if err == nil {
+	if latest, err := fetchLatestManifest(ctx, latestUpgradeBranchURL); err == nil {
+		return latest, nil
+	}
+	if latest, err := fetchLatestManifest(ctx, latestUpgradeLegacyURL); err == nil {
 		return latest, nil
 	}
 	return fetchLatestReleaseAPI(ctx)
+}
+
+func fetchLatestBranchAPI(ctx context.Context) (*latestUpgrade, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestUpgradeBranchAPIURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "docompose")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("latest branch metadata returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
+	if err != nil {
+		return nil, err
+	}
+	var file struct {
+		Content  string `json:"content"`
+		Encoding string `json:"encoding"`
+	}
+	if err := json.Unmarshal(body, &file); err != nil {
+		return nil, err
+	}
+	if file.Encoding != "base64" {
+		return nil, errors.New("latest branch content is not base64")
+	}
+	decoded, err := base64.StdEncoding.DecodeString(file.Content)
+	if err != nil {
+		return nil, err
+	}
+	var latest latestUpgrade
+	if err := json.Unmarshal(decoded, &latest); err != nil {
+		return nil, err
+	}
+	if !upgradeVersionPattern.MatchString(latest.Version) {
+		return nil, errors.New("latest branch metadata contains an invalid version")
+	}
+	return &latest, nil
 }
 
 func fetchLatestManifest(ctx context.Context, url string) (*latestUpgrade, error) {
