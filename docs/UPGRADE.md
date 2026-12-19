@@ -51,6 +51,8 @@ DOCOMPOSE_IMAGE_REPO=crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/
 
 ```text
 https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json
+
+Docompose 后端优先通过 GitHub Contents API 读取该分支文件，再回退 raw、旧 Release asset 和 GitHub Release API（部分网络访问 raw 可能被重置）。
 ```
 
 ## 手动升级

@@ -70,6 +70,6 @@ tag 推送会触发：
 https://raw.githubusercontent.com/jenvan/docompose/release-meta/latest.json
 ```
 
-内容包含 version、ACR image、image_digest、source_commit、release_url。该方案不需要 GitHub API token；Runner 使用已有的读写 Deploy Key 推送元数据分支。
+内容包含 version、ACR image、image_digest、source_commit、release_url。该方案不需要 GitHub API token；Runner 使用已有的读写 Deploy Key 推送元数据分支。Docompose 后端读取时优先使用 GitHub Contents API（raw 访问在某些网络会重置），再回退 raw 和旧 Release 数据。
 
 `release-meta` 分支更新会产生 push webhook，`build-docompose` 的触发过滤应设置为 `v*`，避免再次构建。
