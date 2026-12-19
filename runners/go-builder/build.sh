@@ -41,6 +41,30 @@ case "${DOCOMPOSE_REF:-}" in
 esac
 TAG="${TAG:-${DOCOMPOSE_COMMIT:-latest}}"
 
+if [ -n "${REF_FILTER:-}" ]; then
+  filter_branch="${DOMPOSE_BRANCH:-${BRANCH:-}}"
+  filter_ref="${DOMPOSE_REF:-}"
+  filter_match=0
+  old_ifs="$IFS"
+  IFS=,
+  for pattern in ${REF_FILTER}; do
+    IFS="$old_ifs"
+    pattern="$(printf '%s' "$pattern" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    if [ -n "$pattern" ]; then
+      case "$filter_branch" in $pattern) filter_match=1 ;; esac
+      if [ "$filter_match" -ne 1 ] && [ -n "$filter_ref" ]; then
+        case "$filter_ref" in $pattern) filter_match=1 ;; esac
+      fi
+    fi
+    [ "$filter_match" -eq 1 ] || IFS=,
+  done
+  IFS="$old_ifs"
+  if [ "$filter_match" -ne 1 ]; then
+    echo "skipped by REF_FILTER=${REF_FILTER}"
+    exit 78
+  fi
+fi
+
 if [ -n "${GIT_SSH_KEY_B64:-}" ]; then
   mkdir -p /root/.ssh
   printf '%s' "$GIT_SSH_KEY_B64" | base64 -d > /root/.ssh/id_ed25519

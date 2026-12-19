@@ -414,22 +414,20 @@ func TestHookAcceptsJSONAndFormPayloads(t *testing.T) {
 	}
 }
 
-func TestRefFilterGlob(t *testing.T) {
-	cases := []struct {
-		filter, branch, ref string
-		want                bool
-	}{
-		{"", "main", "refs/heads/main", true},
-		{"v*", "v0.2.62", "refs/tags/v0.2.62", true},
-		{"v*", "main", "refs/heads/main", false},
-		{"main,v*", "main", "refs/heads/main", true},
-		{"release/*", "release/next", "refs/heads/release/next", true},
-		{"refs/tags/v*", "v0.2.62", "refs/tags/v0.2.62", true},
-		{"release-meta", "", "refs/heads/release-meta", false},
+func TestExtractOverrideParams(t *testing.T) {
+	e := &store.HookExecutor{ParamsSchema: `[{"key":"TAG","type":"string","from":""},{"key":"BRANCH","type":"string","from":"ref"},{"key":"GIT_SSH_KEY_B64","type":"string"}]`}
+	body := []byte(`{"TAG":"latest","ref":"main","GIT_SSH_KEY_B64":"secret"}`)
+	out, err := extractOverrideParams(e, body, []string{"TAG", "BRANCH", "GIT_SSH_KEY_B64", "UNKNOWN"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		if got := matchRefFilter(c.filter, c.branch, c.ref); got != c.want {
-			t.Fatalf("filter=%q branch=%q ref=%q got=%v want=%v", c.filter, c.branch, c.ref, got, c.want)
-		}
+	if out["TAG"] != "latest" || out["BRANCH"] != "main" {
+		t.Fatalf("unexpected overrides: %#v", out)
+	}
+	if _, ok := out["GIT_SSH_KEY_B64"]; ok {
+		t.Fatal("sensitive parameter must not be overridable")
+	}
+	if _, ok := out["UNKNOWN"]; ok {
+		t.Fatal("unknown parameter must not be overridable")
 	}
 }

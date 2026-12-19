@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 	protected.HandleFunc("DELETE /api/v1/hook-webhooks/{id}", s.handleDeleteHookWebhook)
 	protected.HandleFunc("POST /api/v1/hook-webhooks/{id}/regenerate", s.handleRegenerateHookWebhook)
 	protected.HandleFunc("GET /api/v1/hook-webhooks/{id}/runs", s.handleListHookWebhookRuns)
+	protected.HandleFunc("GET /api/v1/hook-runs", s.handleListHookRuns)
 	protected.HandleFunc("GET /api/v1/system/caddy/certificates", s.handleCaddyCertificates)
 	protected.HandleFunc("GET /api/v1/openapi.json", s.handleOpenAPI)
 	protected.HandleFunc("POST /api/v1/system/backup/export", s.handleExportBackup)

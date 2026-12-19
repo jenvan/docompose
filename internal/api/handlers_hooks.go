@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,7 +167,7 @@ type hookWebhookView struct {
 	Name            string            `json:"name"`
 	StackID         int64             `json:"stack_id"`
 	ExecutorID      int64             `json:"executor_id"`
-	BranchFilter    string            `json:"branch_filter"`
+	OverrideParams  []string          `json:"override_params"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
 	VerifySignature bool              `json:"verify_signature"`
@@ -189,7 +188,9 @@ func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhoo
 	if services == nil {
 		services = []string{}
 	}
-	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, BranchFilter: w.BranchFilter, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
+	overrides := []string{}
+	_ = json.Unmarshal([]byte(w.OverrideParams), &overrides)
+	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, OverrideParams: overrides, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
 	if token != "" {
 		v.WebhookURL = "/api/v1/hooks/" + token
 	}
@@ -218,7 +219,7 @@ type hookWebhookInput struct {
 	Name            string            `json:"name"`
 	StackID         int64             `json:"stack_id"`
 	ExecutorID      int64             `json:"executor_id"`
-	BranchFilter    string            `json:"branch_filter"`
+	OverrideParams  []string          `json:"override_params"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
 	VerifySignature *bool             `json:"verify_signature"`
@@ -260,8 +261,13 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_webhook", "name, stack and runner are required")
 		return
 	}
-	if _, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID); err != nil {
+	exec, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_runner", "runner not found")
+		return
+	}
+	if err := s.validateOverrideParams(exec, in.OverrideParams); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_override", err.Error())
 		return
 	}
 	if err := s.validateWebhookTarget(r.Context(), in.StackID, in.RestartServices); err != nil {
@@ -278,7 +284,8 @@ func (s *Server) handleCreateHookWebhook(w http.ResponseWriter, r *http.Request)
 	if in.VerifySignature != nil {
 		verify = *in.VerifySignature
 	}
-	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, BranchFilter: in.BranchFilter, RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), VerifySignature: verify, Enabled: in.Enabled})
+	overrides, _ := json.Marshal(in.OverrideParams)
+	wb, err := s.Store.CreateHookWebhook(r.Context(), store.HookWebhook{Name: in.Name, StackID: in.StackID, ExecutorID: in.ExecutorID, OverrideParams: string(overrides), RestartServices: string(services), ParamsEnc: paramsEnc, SecretEnc: secEnc, TokenEnc: tokenEnc, TokenHash: tokenHash(token), VerifySignature: verify, Enabled: in.Enabled})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "webhook_create_failed", err.Error())
 		return
@@ -306,8 +313,13 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_webhook", "name, stack and runner are required")
 		return
 	}
-	if _, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID); err != nil {
+	exec, err := s.Store.GetHookExecutor(r.Context(), in.ExecutorID)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_runner", "runner not found")
+		return
+	}
+	if err := s.validateOverrideParams(exec, in.OverrideParams); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_override", err.Error())
 		return
 	}
 	if err := s.validateWebhookTarget(r.Context(), in.StackID, in.RestartServices); err != nil {
@@ -317,7 +329,8 @@ func (s *Server) handleUpdateHookWebhook(w http.ResponseWriter, r *http.Request)
 	paramsJSON, _ := json.Marshal(in.Params)
 	paramsEnc, _ := secret.Encrypt(s.Auth.SecretKey, string(paramsJSON))
 	services, _ := json.Marshal(in.RestartServices)
-	old.Name, old.StackID, old.ExecutorID, old.BranchFilter, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, in.BranchFilter, string(services), paramsEnc, in.Enabled
+	overrides, _ := json.Marshal(in.OverrideParams)
+	old.Name, old.StackID, old.ExecutorID, old.OverrideParams, old.RestartServices, old.ParamsEnc, old.Enabled = in.Name, in.StackID, in.ExecutorID, string(overrides), string(services), paramsEnc, in.Enabled
 	if in.VerifySignature != nil {
 		old.VerifySignature = *in.VerifySignature
 	}
@@ -390,33 +403,34 @@ func (s *Server) skipHookRun(wb *store.HookWebhook, branch, commit, message stri
 	return run
 }
 
-func matchRefFilter(filter, branch, ref string) bool {
-	if strings.TrimSpace(filter) == "" {
-		return true
-	}
-	for _, pattern := range strings.Split(filter, ",") {
-		pattern = strings.TrimSpace(pattern)
-		if pattern == "" {
-			continue
-		}
-		if ok, _ := path.Match(pattern, branch); ok {
-			return true
-		}
-		if ref != "" {
-			if ok, _ := path.Match(pattern, ref); ok {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func (s *Server) failHookRun(wb *store.HookWebhook, branch, commit, message string) {
 	run, err := s.Store.CreateHookWebhookRun(context.Background(), wb.ID, branch, commit)
 	if err != nil {
 		return
 	}
 	_ = s.Store.FinishHookWebhookRun(context.Background(), run.ID, "failed", "", message)
+}
+
+func (s *Server) handleListHookRuns(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	webhookID := int64(0)
+	if raw := strings.TrimSpace(r.URL.Query().Get("webhook_id")); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_webhook", "invalid webhook id")
+			return
+		}
+		webhookID = n
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	runs, err := s.Store.ListAllHookWebhookRuns(r.Context(), webhookID, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "hook_runs_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
 }
 
 func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
@@ -447,22 +461,15 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	if event == "" {
 		event = "push"
 	}
-	if !matchRefFilter(wb.BranchFilter, branch, ref) {
-		run := s.skipHookRun(wb, branch, commit, "ref filter did not match: "+wb.BranchFilter)
-		runID := int64(0)
-		if run != nil {
-			runID = run.ID
-		}
-		writeJSON(w, http.StatusAccepted, map[string]any{"run_id": runID, "skipped": true})
-		return
-	}
 	exec, err := s.Store.GetHookExecutor(r.Context(), wb.ExecutorID)
 	if err != nil || !exec.Enabled {
 		s.failHookRun(wb, branch, commit, "runner unavailable")
 		writeError(w, http.StatusBadRequest, "runner_unavailable", "runner unavailable")
 		return
 	}
-	reqParams, err := extractRequestParams(exec, payloadBody)
+	overrideKeys := []string{}
+	_ = json.Unmarshal([]byte(wb.OverrideParams), &overrideKeys)
+	reqParams, err := extractOverrideParams(exec, payloadBody, overrideKeys)
 	if err != nil {
 		s.failHookRun(wb, branch, commit, err.Error())
 		writeError(w, http.StatusBadRequest, "invalid_payload", err.Error())
@@ -667,9 +674,6 @@ func executorSchema(e *store.HookExecutor) []hookParam {
 
 func validateConfigParams(e *store.HookExecutor, params map[string]string) error {
 	for _, p := range executorSchema(e) {
-		if p.Source != "config" {
-			continue
-		}
 		v := strings.TrimSpace(params[p.Key])
 		if v == "" {
 			v = p.Default
@@ -684,21 +688,56 @@ func validateConfigParams(e *store.HookExecutor, params map[string]string) error
 	return nil
 }
 
-func extractRequestParams(e *store.HookExecutor, body []byte) (map[string]string, error) {
+func (s *Server) validateOverrideParams(exec *store.HookExecutor, keys []string) error {
+	known := map[string]bool{}
+	for _, p := range executorSchema(exec) {
+		known[p.Key] = true
+	}
+	for _, key := range keys {
+		if !known[key] {
+			return fmt.Errorf("override parameter %q is not defined by runner", key)
+		}
+		if sensitiveParam(key) {
+			return fmt.Errorf("parameter %q cannot be overridden by request", key)
+		}
+	}
+	return nil
+}
+
+func sensitiveParam(key string) bool {
+	key = strings.ToUpper(key)
+	for _, part := range []string{"SECRET", "TOKEN", "PASSWORD", "KEY"} {
+		if strings.Contains(key, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractOverrideParams(exec *store.HookExecutor, body []byte, allowed []string) (map[string]string, error) {
+	if len(allowed) == 0 {
+		return map[string]string{}, nil
+	}
 	var payload map[string]any
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("invalid JSON payload")
 	}
+	schema := map[string]hookParam{}
+	for _, p := range executorSchema(exec) {
+		schema[p.Key] = p
+	}
 	out := map[string]string{}
-	for _, p := range executorSchema(e) {
-		if p.Source != "request" {
+	for _, key := range allowed {
+		p, ok := schema[key]
+		if !ok || sensitiveParam(key) {
 			continue
 		}
-		if v, ok := jsonPath(payload, p.From); ok {
-			out[p.Key] = fmt.Sprint(v)
+		path := p.From
+		if strings.TrimSpace(path) == "" {
+			path = key
 		}
-		if p.Required && strings.TrimSpace(out[p.Key]) == "" {
-			return nil, fmt.Errorf("payload missing required parameter %s", p.Key)
+		if v, ok := jsonPath(payload, path); ok {
+			out[key] = fmt.Sprint(v)
 		}
 	}
 	return out, nil

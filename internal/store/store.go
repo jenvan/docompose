@@ -384,6 +384,9 @@ CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NU
 	if err := s.ensureColumn("hook_webhooks", "verify_signature", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
 	}
+	if err := s.ensureColumn("hook_webhooks", "override_params", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)`, now()); err != nil {
 		return err
 	}

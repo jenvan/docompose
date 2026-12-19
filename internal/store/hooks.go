@@ -29,6 +29,7 @@ type HookBinding struct {
 	ExecutorID      int64     `json:"executor_id"`
 	EnvFile         string    `json:"env_file"`
 	BranchFilter    string    `json:"branch_filter"`
+	OverrideParams  string    `json:"override_params"`
 	RestartServices string    `json:"restart_services"`
 	SecretEnc       string    `json:"-"`
 	TokenEnc        string    `json:"-"`
@@ -200,6 +201,7 @@ type HookWebhook struct {
 	StackID         int64     `json:"stack_id"`
 	ExecutorID      int64     `json:"executor_id"`
 	BranchFilter    string    `json:"branch_filter"`
+	OverrideParams  string    `json:"override_params"`
 	RestartServices string    `json:"restart_services"`
 	ParamsEnc       string    `json:"-"`
 	SecretEnc       string    `json:"-"`
@@ -212,19 +214,20 @@ type HookWebhook struct {
 }
 
 type HookWebhookRun struct {
-	ID         int64      `json:"id"`
-	WebhookID  int64      `json:"webhook_id"`
-	Status     string     `json:"status"`
-	Branch     string     `json:"branch"`
-	CommitSHA  string     `json:"commit"`
-	Output     string     `json:"output"`
-	Error      string     `json:"error"`
-	StartedAt  time.Time  `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	ID          int64      `json:"id"`
+	WebhookID   int64      `json:"webhook_id"`
+	WebhookName string     `json:"webhook_name,omitempty"`
+	Status      string     `json:"status"`
+	Branch      string     `json:"branch"`
+	CommitSHA   string     `json:"commit"`
+	Output      string     `json:"output"`
+	Error       string     `json:"error"`
+	StartedAt   time.Time  `json:"started_at"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
 }
 
 func (s *Store) ListHookWebhooks(ctx context.Context) ([]HookWebhook, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks ORDER BY id DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,override_params,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +243,10 @@ func (s *Store) ListHookWebhooks(ctx context.Context) ([]HookWebhook, error) {
 	return out, rows.Err()
 }
 func (s *Store) GetHookWebhook(ctx context.Context, id int64) (*HookWebhook, error) {
-	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks WHERE id=?`, id))
+	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,override_params,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks WHERE id=?`, id))
 }
 func (s *Store) GetHookWebhookByTokenHash(ctx context.Context, hash string) (*HookWebhook, error) {
-	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks WHERE token_hash=?`, hash))
+	return scanHookWebhook(s.db.QueryRowContext(ctx, `SELECT id,name,stack_id,executor_id,branch_filter,override_params,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at FROM hook_webhooks WHERE token_hash=?`, hash))
 }
 
 type hookWebhookScanner interface{ Scan(...any) error }
@@ -252,7 +255,7 @@ func scanHookWebhook(row hookWebhookScanner) (*HookWebhook, error) {
 	var w HookWebhook
 	var enabled, verify int
 	var created, updated string
-	err := row.Scan(&w.ID, &w.Name, &w.StackID, &w.ExecutorID, &w.BranchFilter, &w.RestartServices, &w.ParamsEnc, &w.SecretEnc, &w.TokenEnc, &w.TokenHash, &verify, &enabled, &created, &updated)
+	err := row.Scan(&w.ID, &w.Name, &w.StackID, &w.ExecutorID, &w.BranchFilter, &w.OverrideParams, &w.RestartServices, &w.ParamsEnc, &w.SecretEnc, &w.TokenEnc, &w.TokenHash, &verify, &enabled, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -267,7 +270,7 @@ func scanHookWebhook(row hookWebhookScanner) (*HookWebhook, error) {
 }
 func (s *Store) CreateHookWebhook(ctx context.Context, w HookWebhook) (*HookWebhook, error) {
 	nowS := now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_webhooks(name,stack_id,executor_id,branch_filter,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.VerifySignature), boolInt(w.Enabled), nowS, nowS)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO hook_webhooks(name,stack_id,executor_id,branch_filter,override_params,restart_services,params_enc,secret_enc,token_enc,token_hash,verify_signature,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.OverrideParams, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.VerifySignature), boolInt(w.Enabled), nowS, nowS)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +278,7 @@ func (s *Store) CreateHookWebhook(ctx context.Context, w HookWebhook) (*HookWebh
 	return s.GetHookWebhook(ctx, id)
 }
 func (s *Store) UpdateHookWebhook(ctx context.Context, w HookWebhook) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE hook_webhooks SET name=?,stack_id=?,executor_id=?,branch_filter=?,restart_services=?,params_enc=?,secret_enc=?,token_enc=?,token_hash=?,verify_signature=?,enabled=?,updated_at=? WHERE id=?`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.VerifySignature), boolInt(w.Enabled), now(), w.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE hook_webhooks SET name=?,stack_id=?,executor_id=?,branch_filter=?,override_params=?,restart_services=?,params_enc=?,secret_enc=?,token_enc=?,token_hash=?,verify_signature=?,enabled=?,updated_at=? WHERE id=?`, w.Name, w.StackID, w.ExecutorID, w.BranchFilter, w.OverrideParams, w.RestartServices, w.ParamsEnc, w.SecretEnc, w.TokenEnc, w.TokenHash, boolInt(w.VerifySignature), boolInt(w.Enabled), now(), w.ID)
 	return err
 }
 func (s *Store) DeleteHookWebhook(ctx context.Context, id int64) error {
@@ -317,6 +320,42 @@ func (s *Store) ListHookWebhookRuns(ctx context.Context, webhookID int64, limit 
 		var started string
 		var finished sql.NullString
 		if err := rows.Scan(&r.ID, &r.WebhookID, &r.Status, &r.Branch, &r.CommitSHA, &r.Output, &r.Error, &started, &finished); err != nil {
+			return nil, err
+		}
+		r.StartedAt = mustTime(started)
+		if finished.Valid {
+			t := mustTime(finished.String)
+			r.FinishedAt = &t
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListAllHookWebhookRuns(ctx context.Context, webhookID int64, limit int) ([]HookWebhookRun, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	query := `SELECT r.id,r.webhook_id,COALESCE(w.name,''),r.status,r.branch,r.commit_sha,r.output,r.error,r.started_at,r.finished_at
+		FROM hook_webhook_runs r LEFT JOIN hook_webhooks w ON w.id=r.webhook_id`
+	args := []any{}
+	if webhookID > 0 {
+		query += ` WHERE r.webhook_id=?`
+		args = append(args, webhookID)
+	}
+	query += ` ORDER BY r.id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HookWebhookRun{}
+	for rows.Next() {
+		var r HookWebhookRun
+		var started string
+		var finished sql.NullString
+		if err := rows.Scan(&r.ID, &r.WebhookID, &r.WebhookName, &r.Status, &r.Branch, &r.CommitSHA, &r.Output, &r.Error, &started, &finished); err != nil {
 			return nil, err
 		}
 		r.StartedAt = mustTime(started)

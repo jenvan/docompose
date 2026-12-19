@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20
+
+### Added
+
+- Runner 参数支持由 Webhook 配置值，并新增每参数的“允许 HTTP 覆盖”白名单；HTTP 请求只能覆盖声明的非敏感参数。
+- 自动化页面新增“执行日志”tab，支持按 Webhook 过滤并查看完整时间、耗时、错误和 Runner 输出；Webhook 列表不再内嵌执行记录。
+
+### Changed
+
+- `REF_FILTER` 从 Webhook 固定字段迁移为 Runner 参数，go-builder 在脚本内执行 glob 过滤并以 exit 78 记录 skipped；共享 go-builder 可通过不同 Webhook 参数使用不同过滤值。
+
 ## 2026-12-19
 
 ### Fixed
