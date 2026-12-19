@@ -12,6 +12,7 @@ image: ${DOCOMPOSE_IMAGE:-docompose-docompose}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
+- ACR 中存在 `jenvan/alpine:3.22`，Go Builder 以它作为运行时基础镜像（Docompose 需要 root 与 wget）；
 - 只使用不可变发布 tag，不使用 `latest`；
 - 宿主机可执行 `docker compose`、`curl`、`flock`、`python3`。
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19
+
+### Fixed
+
+- Go Runner 使用 ACR Alpine 基础镜像并用 `--ldflags` 写入版本号；生成的 Docompose 镜像保持 root 权限和 `wget` 健康检查能力。
+- 宿主机升级脚本已在 niuren 实际验证：从 v0.2.48 升级到 ACR 镜像，再回滚，再通过 systemd path 升级到 v0.2.55。
+
 ## 2026-12-17
 
 ### Added

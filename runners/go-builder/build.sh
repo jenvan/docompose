@@ -77,7 +77,11 @@ cat > /root/.docker/config.json <<DOCKERCONFIG
 DOCKERCONFIG
 
 export KO_DOCKER_REPO="${ALIYUN_REGISTRY}/${ALIYUN_NAMESPACE}/${IMAGE_NAME}"
+# Docompose needs root (Docker socket) and a shell/wget for its compose
+# healthcheck. Use an ACR-hosted Alpine base instead of ko's nonroot
+# distroless default. The base image is published alongside the runner images.
+export KO_DEFAULTBASEIMAGE="${KO_DEFAULTBASEIMAGE:-${ALIYUN_REGISTRY}/${ALIYUN_NAMESPACE}/alpine:3.22}"
 export GIT_COMMIT="${DOCOMPOSE_COMMIT:-$(git rev-parse --short HEAD)}"
 
 echo "building ${KO_DOCKER_REPO}:${TAG} from ${REPO_URL} (${BRANCH})"
-ko build --bare --push --tags "$TAG" "$PACKAGE"
+ko build --bare --push --tags "$TAG" --ldflags "-s -w -X main.version=${TAG}" "$PACKAGE"

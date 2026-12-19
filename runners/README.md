@@ -5,6 +5,16 @@
 - `go-builder`：用 `ko` 构建 Go 镜像并推送阿里云 ACR，不执行 `docker build`，不挂 Docker Socket。
 - `deploy-runner`：拉取代码，按项目自动执行 Composer / pnpm / npm / uv 构建，代码更新后由 Docompose 重启目标 service。
 
+## 运行时基础镜像
+
+Go 构建使用 ACR 中的 Alpine 作为运行时基础镜像：
+
+```text
+<ALIYUN_REGISTRY>/<ALIYUN_NAMESPACE>/alpine:3.22
+```
+
+原因：Docompose 运行需要 root 访问 Docker Socket，并且 compose healthcheck 需要 `wget`；ko 默认的 distroless 基础镜像不能满足。需要提前把该基础镜像推送到 ACR。
+
 ## 构建镜像
 
 `compose.build.yaml` 只使用 Dockerfile 构建，生成镜像：
