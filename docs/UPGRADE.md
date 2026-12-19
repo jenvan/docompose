@@ -91,6 +91,16 @@ sudo /usr/local/sbin/docompose-upgrade status
 
 如果自动回滚也失败，脚本会把 manifest 状态标记为 `recovery_required`，保留旧镜像、旧数据和 manifest；此时直接在宿主机执行 `recover` 或手工恢复。
 
+## 管理端按钮
+
+系统设置 → 软件升级同时展示：
+
+- 常规 Compose 升级命令（手动、无自动备份/回滚）；
+- systemd 服务升级表单：填写目标 `v*` 版本、当前密码和 TOTP，提交后写入同一 request 文件；
+- GitHub Releases 的 `latest.json` 最新版本链接。
+
+按钮只写 request 文件，不在浏览器或 Docompose 容器内执行升级；实际替换仍由宿主机 systemd + shell 脚本完成。
+
 ## systemd 请求方式
 
 systemd path 监听：
