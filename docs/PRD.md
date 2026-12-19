@@ -113,7 +113,7 @@ Docompose 自身以容器方式运行，与 Caddy 在根目录 `compose.yaml` �
 | — | service 级 restart/scale/rolling update（P2-11 暂缓，不纳入二期承诺） |
 | 23 | 系统自身升级（宿主机 Shell：ACR 镜像替换、data 备份、健康检查与回滚；面板请求、systemd path 与最近状态展示） |
 
-> wildcard 只匹配一个 DNS label：`*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`；精确站点优先于 wildcard。
+> wildcard 默认只匹配一个 DNS label：`*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`；可选同时包含根域 `test.zhuli.net`；精确站点优先于 wildcard。
 >
 > 二期候选的完整清单、优先级建议和暂缓原因见 `docs/ROADMAP.md`；本表与 ROADMAP 保持同步。
 
@@ -163,7 +163,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 
 - 站点名称必填且唯一；主域名必填且唯一；别名可选、可多个，但必须是精确域名且全局唯一；一个站点必须有且只有一个主域名。
 - 280px 列表项显示名称（第一行）+ 主域名（第二行小字）+ 别名数（如 `+2`）+ 状态点；列表拖拽排序落库，搜索过滤时禁用。
-- 精确站点继续只接受精确 host；wildcard site 只允许单 label `*.example.com`（根域全局唯一、无别名），不匹配根域或多级子域。精确 host 优先于 wildcard。
+- 精确站点继续只接受精确 host；wildcard site 只允许单 label `*.example.com`（根域全局唯一），可选通过“同时包含根域名”把 `example.com` 作为同一站点的根域入口；不匹配多级子域。精确 host 优先于 wildcard。
 - 上游支持两类：
   - `service:port`：按 Stack 的容器名解析到运行中的容器（同一服务多副本时列出多个上游）；Caddy 已接入该 Stack 网络。
   - `127.0.0.1:port`（UI 语义）：构建配置时映射为 `host.docker.internal:port`；Caddy 配置 `extra_hosts: host-gateway`。宿主服务必须监听 Docker 网关可达地址。
@@ -243,7 +243,7 @@ Stack 迁移、模板、dmctl、镜像漏洞扫描、多主机/Agent、备份系
 - 站点上游必须结构化：Stack 模式选择 stack/service/port，服务端校验 service 存在且端口在 `ports`/`expose` 中；宿主机模式才接受 `host:port`。
 - 站点 P1 选项落库并进入 Caddy JSON：TLS auto/internal/off、HTTP→HTTPS 跳转、HSTS、www 跳转、流式 `flush_interval:-1`、连接/响应头超时、请求体上限、gzip/zstd、基础安全响应头。
 - 站点 Config 页签只读展示当前全量 Caddy JSON。
-- wildcard site：`kind=wildcard`、`primary_domain=*.example.com`、无别名；Caddy route 顺序为面板 > 精确站点 > 更具体 wildcard > 较宽 wildcard > 404。
+- wildcard site：`kind=wildcard`、`primary_domain=*.example.com`，可选包含根域 `example.com`；Caddy route 顺序为面板 > 精确站点 > 更具体 wildcard > 较宽 wildcard > 404。
 - 自动证书任务：Docompose 定时通过 Docker SDK 运行官方 lego；DNS 凭据加密存 SQLite；wildcard 证书进入手动证书池；Caddy 官方镜像通过 `load_files` 加载。
 
 ---

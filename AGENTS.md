@@ -165,7 +165,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - **Stacks/站点列表支持拖拽排序**：顺序落库（`sort_order`），跨会话保持；仅搜索为空时启用；提供 `Alt+↑/↓` 键盘排序；排序冲突 `409` 后刷新列表。
 - 系统二级菜单：API Token、自动化、告警、证书、备份、审计、设置、关于；预留用户与权限。命名用“系统”，避免把 Token/告警强行归为“设置”。
 - Stack 详情用顶部操作栏 + 页签（概览、编排、历史、日志、终端）；编排页左侧文件列表（compose.yaml/.env/config.yaml 等），右侧切换编辑；概览列出每个 service 的镜像/状态/health/副本/端口/容器；历史按 deployment 展示镜像变更/修订差异并可回滚；日志可筛 service，终端 service 用下拉。容器部署引擎状态属于全局，只在 Dashboard 展示。
-- 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 不允许别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
+- 站点详情：标题为名称 + 主域名；支持精确域名和单 label wildcard；维护主域名与别名（wildcard 可选包含根域，不接受其他别名）；操作启用/停用、编辑、删除、打开站点；上游/TLS/最近推送/证书事件/覆盖证书（手动/自动、到期）在详情展示；面板路由在站点页只读，系统设置可改。
 - 系统 > 证书：全局池，上传/轮换/删除 cert+key；证书名称可改；列表显示 SAN、签发者、到期、覆盖站点数；公钥证书可查看；私钥 `0600`，只能通过当前密码 + TOTP + ZIP 口令导出 AES-256 ZIP；admin 会话或 admin Token；不按站点绑定；上传前提示会覆盖匹配域名的自动证书。另提供自动泛域名证书任务（官方 lego + 加密 DNS 凭据），详见 `docs/API.md`。
 - 应用详情顶部只放部署/删除，运行状态用 switch 放在标题状态后；service 行提供重启、启停、扩缩容，日志/终端只保留顶部页签；概览右栏“应用设置”保存 auto_rollback、部署超时（默认 600 秒）等应用级配置；编排页编辑器单独“保存文件”；部署备注在部署弹窗填写。部署/回滚必须用超时 context，结束后用脱离取消的短 context 写状态，避免客户端断连留下 running/deploying。
 - 一级菜单中文统一为“概览 / 应用 / 站点 / 系统”；英文小标题仅作上下文装饰：OVERVIEW / STACKS / SITES / SYSTEM。API 与技术文档仍用 Stack。
@@ -184,7 +184,7 @@ go run ./cmd/docompose --web-dev=http://127.0.0.1:5174
 - `stacks/<name>/compose.yaml` 与 `.env` 是真实来源；SQLite 只存元数据、修订引用/快照索引，不存第二份全文文件源。
 - Stack 名 = 目录名 = Compose project name，三者必须一致；MVP 不支持改名；后续若改名必须走显式迁移方案，不做隐式兼容。
 - Adopt 只注册已有目录并建立初始修订；已有容器 project 名不一致时拒绝接管；外部修改 compose/env 用 checksum 标记“有未部署修改”，不自动部署。
-- 站点域名：精确站点为一个主域名 + 多个别名，全部精确 host、全局唯一；wildcard site 只允许一个单 label 根域 `*.example.com`，根域全局唯一、无别名；精确 host 优先于 wildcard；不得直接等于面板 host。
+- 站点域名：精确站点为一个主域名 + 多个别名，全部精确 host、全局唯一；wildcard site 只允许一个单 label 根域 `*.example.com`，根域全局唯一；可选包含根域 `example.com`，不接受其他别名；精确 host 优先于 wildcard；不得直接等于面板 host。
 - MVP 只拉取镜像，含 `build:` 的 compose 部署前拒绝并提示用 CI 构建；私有镜像通过只读挂载 Docker config 提供。
 - 部署/回滚前后快照落盘（compose + env），写入用 tmp + rename 原子替换；**MVP 阶段快照中的 `.env` 明文 `0600`**，API/UI 脱敏；每 Stack 保留最近 50 个修订。
 - 不得在用户不知情时改写 compose/env；所有修改经显式 UI/API 操作并留修订记录。
@@ -288,7 +288,7 @@ docker compose up -d --build
 - 禁止把 Caddy 配置为 host 网络（已定为 bridge `docompose-edge` + 动态接入）；禁止假设仅监听 `127.0.0.1` 的宿主服务能被桥接 Caddy 访问。
 - 禁止无鉴权暴露管理端、Docker Socket、Caddy Admin。
 - 禁止管理端出现三级菜单；顶层固定 4 项（概览/应用/站点/系统），详情用页签/抽屉。
-- 禁止创建未受控的 wildcard；wildcard site 只允许单 label `*.example.com`、根域全局唯一、无别名，并明确上游；精确站点优先。
+- 禁止创建未受控的 wildcard；wildcard site 只允许单 label `*.example.com`、根域全局唯一，可选包含根域 `example.com`、不接受其他别名，并明确上游；精确站点优先。
 - 禁止 Dashboard 复制完整列表或做重图表；只做摘要、需要关注和跳转。
 - 禁止全量日志落库、无界 goroutine、无超时外部调用。
 - 禁止静默改写用户 compose/env 文件。

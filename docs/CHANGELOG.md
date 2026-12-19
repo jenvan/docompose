@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+### Added
+
+- 泛域名站点支持“同时包含根域名”复选框：`*.niuren.cn` 可同时匹配根域 `niuren.cn`，根域仍参与全局唯一校验。
+
+## 2026-12-19
+
 ### Fixed
 
 - Stack Compose 加载时先读取该 Stack 的 `.env`，避免 Docompose 进程环境中的 `APP_SECRET_KEY` 等同名变量泄漏到其他 Stack 的 Compose 插值。

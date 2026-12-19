@@ -9,7 +9,7 @@ const router = useRouter()
 const { state } = useWorkspace()
 const error = ref('')
 const saving = ref(false)
-const form = reactive({ name: '', kind: 'exact' as 'exact' | 'wildcard', primary: '', aliases: '', upstream_type: 'service', upstream: '', stack_id: null as number | null, service_name: '', service_port: 0, enabled: true })
+const form = reactive({ name: '', kind: 'exact' as 'exact' | 'wildcard', primary: '', aliases: '', include_root: false, upstream_type: 'service', upstream: '', stack_id: null as number | null, service_name: '', service_port: 0, enabled: true })
 const services = ref<StackService[]>([])
 const certs = ref<Certificate[]>([])
 const portOptions = computed(() => {
@@ -114,11 +114,12 @@ async function create() {
   saving.value = true
   try {
     const aliases = form.aliases.split(/[\n,]/).map((v) => v.trim()).filter(Boolean)
+    const wildcardRoot = form.primary.trim().replace(/^\*\./, '')
     const data = await api.post<{ site: Site }>('/sites', {
       name: form.name.trim(),
       kind: form.kind,
       primary_domain: form.primary.trim(),
-      aliases: form.kind === 'wildcard' ? [] : aliases,
+      aliases: form.kind === 'wildcard' ? (form.include_root && wildcardRoot ? [wildcardRoot] : []) : aliases,
       upstream_type: form.upstream_type,
       upstream: form.upstream.trim(),
       stack_id: form.stack_id,
@@ -178,6 +179,7 @@ function statusClass(s: Site) {
         <label class="block"><span class="label">名称</span><input v-model="form.name" class="input" placeholder="main-site" required /></label>
         <label class="block"><span class="label">类型</span><select v-model="form.kind" class="input"><option value="exact">精确域名</option><option value="wildcard">泛域名</option></select></label>
         <label class="block lg:col-span-2"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app1.example.com'" required /></label>
+        <label v-if="form.kind === 'wildcard'" class="flex items-center gap-2 text-xs text-zinc-300 lg:col-span-2"><input v-model="form.include_root" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 同时包含根域名 {{ form.primary.trim().replace(/^\*\./, '') || '（根域）' }}</label>
         <label v-if="form.kind === 'exact'" class="block lg:col-span-2"><span class="label">别名（每行一个，或用逗号分隔）</span><textarea v-model="form.aliases" class="input min-h-[90px] font-mono text-xs" placeholder="www.app1.example.com" /></label>
         <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200 lg:col-span-2">泛域名只匹配一层前缀：*.example.com 匹配 foo.example.com；精确站点优先。</p>
         <label class="block"><span class="label">上游类型</span><select v-model="form.upstream_type" class="input"><option value="service">应用服务</option><option value="host">宿主机服务</option></select></label>

@@ -139,4 +139,14 @@ func TestWildcardSiteValidation(t *testing.T) {
 	if _, err := svc.Create(context.Background(), Input{Name: "wild-alias", Kind: "wildcard", UpstreamType: "service", Upstream: "app:8080", Primary: "*.foo.com", Aliases: []string{"x.foo.com"}, Enabled: true}); !errors.Is(err, ErrValidation) {
 		t.Fatalf("wildcard aliases should be rejected, got %v", err)
 	}
+	withRoot, err := svc.Create(context.Background(), Input{Name: "wild-root", Kind: "wildcard", UpstreamType: "service", Upstream: "app:8080", Primary: "*.bar.com", Aliases: []string{"bar.com"}, Enabled: true})
+	if err != nil {
+		t.Fatalf("wildcard include root should be accepted: %v", err)
+	}
+	if len(withRoot.Domains) != 2 {
+		t.Fatalf("expected wildcard and root domains, got %+v", withRoot.Domains)
+	}
+	if _, err := svc.Create(context.Background(), Input{Name: "exact-root", Kind: "exact", UpstreamType: "service", Upstream: "app:8080", Primary: "bar.com", Enabled: true}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("exact root should conflict with wildcard root, got %v", err)
+	}
 }

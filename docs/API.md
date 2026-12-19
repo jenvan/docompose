@@ -388,10 +388,10 @@ curl -fsS "$BASE/sites" -H "Authorization: Bearer $TOKEN"
 
 规则：
 
-- wildcard 只匹配一个 DNS label：`*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`。
+- wildcard 默认只匹配一个 DNS label：`*.test.zhuli.net` 匹配 `foo.test.zhuli.net`，不匹配 `test.zhuli.net` 或 `a.b.test.zhuli.net`；可在 aliases 中传根域 `test.zhuli.net` 以同时包含根域。
 - 一个根域只能有一个 wildcard site；同一 Stack/service 可以被多个 site 复用。
 - 精确域名 site 优先于 wildcard；精确 `www.example.com` 可以覆盖 `*.example.com`。
-- wildcard site 不能有 aliases。
+- wildcard site 的 aliases 只能为空或只包含该根域；其他别名会被拒绝。
 - wildcard 证书由 `certificate-jobs` 自动签发，或手动上传到证书池。
 
 ### 手动证书

@@ -252,7 +252,22 @@ func (s *Service) validate(ctx context.Context, in Input, siteID int64) (Input, 
 		if primary == "" || !validWildcard(primary) {
 			return in, fmt.Errorf("%w: wildcard primary_domain must be *.<root-domain>", ErrValidation)
 		}
-		if len(in.Aliases) > 0 {
+		root := strings.TrimPrefix(primary, "*.")
+		if s.PanelHost != "" && root == strings.ToLower(s.PanelHost) {
+			return in, fmt.Errorf("%w: wildcard root conflicts with panel host", ErrConflict)
+		}
+		aliases := []string{}
+		for _, a := range in.Aliases {
+			a = normalizeDomain(a)
+			if a == "" {
+				continue
+			}
+			if a != root {
+				return in, fmt.Errorf("%w: wildcard site only supports its root domain %q as an optional alias", ErrValidation, root)
+			}
+			aliases = append(aliases, a)
+		}
+		if len(aliases) > 1 {
 			return in, fmt.Errorf("%w: wildcard site cannot have aliases", ErrValidation)
 		}
 		if used, err := s.Store.DomainInUse(ctx, primary, siteID); err != nil {
@@ -260,8 +275,15 @@ func (s *Service) validate(ctx context.Context, in Input, siteID int64) (Input, 
 		} else if used {
 			return in, fmt.Errorf("%w: wildcard root already in use", ErrConflict)
 		}
+		for _, a := range aliases {
+			if used, err := s.Store.DomainInUse(ctx, a, siteID); err != nil {
+				return in, err
+			} else if used {
+				return in, fmt.Errorf("%w: wildcard root domain already in use", ErrConflict)
+			}
+		}
 		in.Primary = primary
-		in.Aliases = []string{}
+		in.Aliases = aliases
 		return in, nil
 	}
 	if primary == "" || !validHost(primary) {

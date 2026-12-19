@@ -30,7 +30,7 @@ const defaultOptions: SiteOptions = {
 const form = reactive({
   name: '', kind: 'exact' as 'exact' | 'wildcard', primary: '', aliases: '', upstream_type: 'service', upstream: '',
   stack_id: null as number | null, service_name: '', service_port: 0,
-  enabled: true, options: { ...defaultOptions } as SiteOptions,
+  enabled: true, include_root: false, options: { ...defaultOptions } as SiteOptions,
 })
 const id = computed(() => Number(route.params.id))
 const coveringCerts = computed(() => certs.value.filter((c) => coversSite(c, site.value)))
@@ -80,7 +80,9 @@ async function load() {
     form.name = s.name
     form.kind = s.kind || 'exact'
     form.primary = s.primary_domain
-    form.aliases = s.aliases.join('\n')
+    const wildcardRoot = (s.primary_domain || '').replace(/^\*\./, '')
+    form.include_root = s.kind === 'wildcard' && s.aliases.some((a) => a.toLowerCase() === wildcardRoot.toLowerCase())
+    form.aliases = s.kind === 'wildcard' ? '' : s.aliases.join('\n')
     form.upstream_type = s.upstream_type
     form.upstream = s.upstream
     form.stack_id = s.stack_id || null
@@ -133,6 +135,7 @@ async function save() {
   error.value = ''
   try {
     const aliases = form.aliases.split(/[\n,]/).map((v) => v.trim()).filter(Boolean)
+    const wildcardRoot = form.primary.trim().replace(/^\*\./, '')
     const lines = (v: string) => v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
     const headers = (v: string) => Object.fromEntries(v.split('\n').map((line) => {
       const i = line.indexOf(':')
@@ -140,7 +143,7 @@ async function save() {
     }).filter((x): x is [string, string] => !!x))
     const options = { ...form.options, upstreams: lines(upstreamsText.value), ip_allow: lines(ipAllowText.value), ip_deny: lines(ipDenyText.value), request_headers: headers(requestHeadersText.value), response_headers: headers(responseHeadersText.value) }
     await api.put(`/sites/${site.value.id}`, {
-      name: form.name.trim(), kind: form.kind, primary_domain: form.primary.trim(), aliases: form.kind === 'wildcard' ? [] : aliases,
+      name: form.name.trim(), kind: form.kind, primary_domain: form.primary.trim(), aliases: form.kind === 'wildcard' ? (form.include_root && wildcardRoot ? [wildcardRoot] : []) : aliases,
       upstream_type: form.upstream_type, upstream: form.upstream.trim(),
       stack_id: form.stack_id, service_name: form.service_name, service_port: form.service_port,
       options, basic_auth_users: basicUsers.value, enabled: form.enabled,
@@ -230,6 +233,7 @@ watch(id, load)
             <label class="block"><span class="label">类型</span><select v-model="form.kind" class="input"><option value="exact">精确域名</option><option value="wildcard">泛域名</option></select></label>
           </div>
           <label class="block"><span class="label">{{ form.kind === 'wildcard' ? '泛域名（如 *.example.com）' : '主域名' }}</span><input v-model="form.primary" class="input font-mono" :placeholder="form.kind === 'wildcard' ? '*.example.com' : 'app.example.com'" required /></label>
+          <label v-if="form.kind === 'wildcard'" class="flex items-center gap-2 text-xs text-zinc-300"><input v-model="form.include_root" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 同时包含根域名 {{ form.primary.trim().replace(/^\*\./, '') || '（根域）' }}</label>
           <label v-if="form.kind === 'exact'" class="block"><span class="label">别名（每行一个）</span><textarea v-model="form.aliases" class="input min-h-[96px] font-mono text-xs" /></label>
           <p v-else class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-200">泛域名只匹配一层前缀：*.example.com 匹配 foo.example.com；精确站点优先。</p>
           <div class="rounded-lg border border-edge bg-ink p-3">

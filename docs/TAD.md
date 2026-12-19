@@ -412,7 +412,7 @@ alerts:
 - Docompose 内建 ticker + 数据库锁；启动补偿、每小时检查 due job；首次 `lego run`，已有输出时 `lego renew --days N`。
 - 通过 Docker SDK 创建一次性官方 `goacme/lego` 容器；凭据通过环境变量注入；临时证书目录 `0600`；容器结束后删除。
 - 成功后走现有 `cert.Service.Upload/Rotate`，证书进入全局池，Caddy 用 `load_files` 加载并重启清缓存。
-- Caddy 保持官方镜像，不需要自定义 DNS 插件；wildcard 只匹配一个 DNS label。
+- Caddy 保持官方镜像，不需要自定义 DNS 插件；wildcard 默认只匹配一个 DNS label，可选包含根域。
 
 ## 3. 安全设计
 
