@@ -18,7 +18,11 @@ import (
 
 var upgradeVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
-const latestUpgradeManifestURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
+const (
+	latestUpgradeManifestURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
+	latestUpgradeAPIURL      = "https://api.github.com/repos/jenvan/docompose/releases/latest"
+	latestUpgradeImageBase   = "crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose"
+)
 
 type latestUpgrade struct {
 	Version    string `json:"version"`
@@ -27,12 +31,21 @@ type latestUpgrade struct {
 }
 
 func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
+	latest, err := fetchLatestManifest(ctx)
+	if err == nil {
+		return latest, nil
+	}
+	return fetchLatestReleaseAPI(ctx)
+}
+
+func fetchLatestManifest(ctx context.Context) (*latestUpgrade, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestUpgradeManifestURL, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", "docompose")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -53,6 +66,39 @@ func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
 		return nil, errors.New("latest release metadata contains an invalid version")
 	}
 	return &latest, nil
+}
+
+func fetchLatestReleaseAPI(ctx context.Context) (*latestUpgrade, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestUpgradeAPIURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "docompose")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("latest release API returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, err
+	}
+	var release struct {
+		TagName string `json:"tag_name"`
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.Unmarshal(body, &release); err != nil {
+		return nil, err
+	}
+	if !upgradeVersionPattern.MatchString(release.TagName) {
+		return nil, errors.New("latest release API returned an invalid version")
+	}
+	return &latestUpgrade{Version: release.TagName, Image: latestUpgradeImageBase + ":" + release.TagName, ReleaseURL: release.HTMLURL}, nil
 }
 
 func (s *Server) upgradeRequestPath() string {

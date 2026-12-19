@@ -5,7 +5,7 @@
 ### Changed
 
 - `compose.standalone.yaml` 默认使用 ACR 的 `latest` 镜像，仍可通过 `DOCOMPOSE_IMAGE` 覆盖。
-- 升级接口读取 GitHub Release 的 `latest.json`，管理端展示线上最新版本并自动填入目标版本输入框。
+- 升级接口优先读取 GitHub Release 的 `latest.json`，失败时回退到 GitHub Releases API；管理端展示线上最新版本并自动填入目标版本输入框。
 - 生产目录迁移为 `/data/docompose`：`compose.yaml`、`.env`、`data/`、`stacks/`、`caddy/` 同目录，不再依赖 `/data/docompose-src`。
 
 ## 2026-12-19
