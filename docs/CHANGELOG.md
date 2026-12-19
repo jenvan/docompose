@@ -6,7 +6,7 @@
 
 - Webhook 兼容 GitHub form 与 JSON 请求体；解析失败的投递也记录失败 run，便于后台查看原因。
 - 升级脚本记录每一步状态（拉取、停止、备份、启动、健康检查、回滚），`/upgrade` 只读挂载供后台展示最近升级结果；管理端增加 systemd 可用性预检和最近状态。
-- Build Runner 发布 Docompose GitHub Release 的 `latest.json`，包含 ACR 镜像 digest；tag 构建先推送版本镜像，再发布元数据，最后更新 `latest`。
+- Build Runner 支持发布 Docompose GitHub Release 的 `latest.json`，包含 ACR 镜像 digest；配置 token 后使用 Runner metadata，未配置时保留 Actions 的无 digest fallback。
 
 ### Changed
 

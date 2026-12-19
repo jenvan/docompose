@@ -131,6 +131,6 @@ docker run --rm -v docompose-runners_go-build-cache:/cache alpine sh -c 'rm -rf 
 3. 上传 `latest.json`（含 version、image、image_digest、source_commit、release_url）；
 4. 最后更新 ACR 的 `latest` tag。
 
-Runner 环境需要 `GITHUB_RELEASE_TOKEN`，使用 fine-grained PAT，至少授予当前仓库 Repository contents: Read and write。该 token 不写入日志，也不放在仓库中。
+Runner 环境配置 `GITHUB_RELEASE_TOKEN` 后发布 metadata；这是 fine-grained PAT，至少授予当前仓库 Repository contents: Read and write。未配置时跳过 metadata，由 GitHub Actions 生成不带 digest 的 fallback latest.json。该 token 不写入日志，也不放在仓库中。
 
 其他仓库保持“只构建镜像”，不会发布 GitHub Release。

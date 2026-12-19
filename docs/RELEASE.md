@@ -62,7 +62,7 @@ git push origin v0.1.0
 tag 推送会触发：
 
 1. GitHub Actions 尝试构建 macOS arm64/Linux amd64 二进制并创建/更新 GitHub Release 的二进制资产；
-2. Build Runner 从 tag 构建 ACR 镜像，推送 `:<tag>`，成功后创建/更新同一 Release 并写入 `latest.json`（包含版本、ACR 镜像、image_digest、source commit、Release URL），最后更新 `latest` tag；
-3. GitHub Actions 不构建 GHCR 镜像，也不写 `latest.json`。
+2. Build Runner 从 tag 构建 ACR 镜像，推送 `:<tag>`；如果配置了 `GITHUB_RELEASE_TOKEN`，创建/更新 GitHub Release 并写入包含 image_digest 的 `latest.json`；未配置时跳过 metadata，最后由 GitHub Actions 写入不含 digest 的 fallback `latest.json`；
+3. GitHub Actions 不构建 GHCR 镜像；Runner 配置 token 后由 Runner 写 `latest.json`，否则 Actions 写 fallback metadata。
 
-Runner 需要 `GITHUB_RELEASE_TOKEN`：fine-grained PAT，至少 Repository contents: Read and write；优先只给它当前仓库的 Contents 权限。`latest` 仅在 ACR 推送和 Release 元数据成功后更新。
+Runner 的 `GITHUB_RELEASE_TOKEN` 使用 fine-grained PAT，至少 Repository contents: Read and write；优先只给它当前仓库的 Contents 权限。未配置 token 时 tag 构建仍会成功并更新 ACR `latest`，但 Release 中没有 digest 字段。

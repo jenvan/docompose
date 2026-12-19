@@ -13,7 +13,7 @@ image: ${DOCOMPOSE_IMAGE:?set DOCOMPOSE_IMAGE}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
-- 最新版本记录在 GitHub Releases，发布资产 `latest.json` 包含版本、ACR 镜像 tag、image_digest、source commit 和 release URL；
+- 最新版本记录在 GitHub Releases；配置 `GITHUB_RELEASE_TOKEN` 后 Runner 写入包含 image_digest 的 `latest.json`，未配置时由 GitHub Actions 写入不含 digest 的 fallback `latest.json`；
 - ACR 中存在 `jenvan/alpine:3.22`，Go Builder 以它作为运行时基础镜像（Docompose 需要 root 与 wget）；
 - 只使用不可变发布 tag，不使用 `latest`；
 - 宿主机可执行 `docker compose`、`curl`、`flock`、`python3`。

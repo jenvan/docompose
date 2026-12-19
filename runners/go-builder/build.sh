@@ -108,10 +108,7 @@ cat "$BUILD_LOG"
 IMAGE_DIGEST="$(grep -Eo 'sha256:[0-9a-f]{64}' "$BUILD_LOG" | tail -n 1 | cut -d: -f2 || true)"
 
 if [ -n "$RELEASE_TAG" ] && [ "$REPO" = "jenvan/docompose" ]; then
-  if [ -z "${GITHUB_RELEASE_TOKEN:-}" ]; then
-    echo "GITHUB_RELEASE_TOKEN is required for Docompose tag releases" >&2
-    exit 1
-  fi
+  if [ -n "${GITHUB_RELEASE_TOKEN:-}" ]; then
   if [ -z "$IMAGE_DIGEST" ]; then
     echo "could not determine image digest for release metadata" >&2
     exit 1
@@ -148,6 +145,9 @@ EOF
   github_api -fsS --max-time 20 -X POST -H "Content-Type: application/json" --data-binary @"$MANIFEST" "${UPLOAD_URL}?name=latest.json" >/dev/null
   echo "published GitHub release metadata for ${RELEASE_TAG} ($SOURCE_COMMIT)"
   rm -f "$MANIFEST" "$RELEASE_FILE"
+  else
+    echo "GITHUB_RELEASE_TOKEN not set; skipping GitHub Release metadata for ${RELEASE_TAG}"
+  fi
   echo "updating latest tag"
   ko build --bare --push --tags latest --ldflags "-s -w -X main.version=${TAG}" "$PACKAGE" >/dev/null
 fi
