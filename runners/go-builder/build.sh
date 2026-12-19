@@ -42,8 +42,8 @@ esac
 TAG="${TAG:-${DOCOMPOSE_COMMIT:-latest}}"
 
 if [ -n "${REF_FILTER:-}" ]; then
-  filter_branch="${DOMPOSE_BRANCH:-${BRANCH:-}}"
-  filter_ref="${DOMPOSE_REF:-}"
+  filter_branch="${DOCOMPOSE_BRANCH:-${BRANCH:-}}"
+  filter_ref="${DOCOMPOSE_REF:-}"
   filter_match=0
   old_ifs="$IFS"
   IFS=,
