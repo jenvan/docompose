@@ -6,6 +6,10 @@ type UpgradeInfo = {
   current_version: string
   pending: boolean
   requested_version: string
+  latest_version?: string
+  latest_image?: string
+  latest_release_url?: string
+  latest_error?: string
 }
 
 type SystemInfo = {
@@ -55,7 +59,7 @@ const totpNotice = ref('')
 const totpError = ref('')
 const ACR_IMAGE_BASE = 'crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose'
 const composeUpgradeCommand = `# 常规 Compose 升级（不包含自动备份与回滚）
-cd /data/docompose-src
+cd /data/docompose
 export DOCOMPOSE_IMAGE=${ACR_IMAGE_BASE}:v0.2.60
 docker compose pull docompose
 docker compose up -d --no-deps docompose`
@@ -88,6 +92,9 @@ async function load() {
 async function loadUpgrade() {
   try {
     upgradeInfo.value = await api.get<UpgradeInfo>('/system/upgrade')
+    if (upgradeInfo.value.latest_version && !upgradeForm.version) {
+      upgradeForm.version = upgradeInfo.value.latest_version
+    }
   } catch {
     upgradeInfo.value = null
   }
@@ -368,6 +375,7 @@ onMounted(load)
         <div>
           <h2 class="text-sm font-medium text-white">软件升级</h2>
           <p class="mt-2 text-xs leading-5 text-zinc-500">当前版本：<span class="font-mono text-zinc-300">{{ upgradeInfo?.current_version || info?.version || '—' }}</span>。升级会停止旧容器，管理页面短暂不可用。</p>
+          <p class="mt-1 text-xs leading-5 text-zinc-500">线上最新：<span v-if="upgradeInfo?.latest_version" class="font-mono text-emerald-300">{{ upgradeInfo.latest_version }}</span><span v-else class="text-zinc-500">{{ upgradeInfo?.latest_error || '读取中...' }}</span></p>
         </div>
         <span class="chip">宿主机升级</span>
       </div>

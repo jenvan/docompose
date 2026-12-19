@@ -1,18 +1,59 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"docompose/internal/auth"
 )
 
 var upgradeVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
+
+const latestUpgradeManifestURL = "https://github.com/jenvan/docompose/releases/latest/download/latest.json"
+
+type latestUpgrade struct {
+	Version    string `json:"version"`
+	Image      string `json:"image"`
+	ReleaseURL string `json:"release_url"`
+}
+
+func fetchLatestUpgrade(ctx context.Context) (*latestUpgrade, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestUpgradeManifestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("latest release metadata returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, err
+	}
+	var latest latestUpgrade
+	if err := json.Unmarshal(body, &latest); err != nil {
+		return nil, err
+	}
+	if !upgradeVersionPattern.MatchString(latest.Version) {
+		return nil, errors.New("latest release metadata contains an invalid version")
+	}
+	return &latest, nil
+}
 
 func (s *Server) upgradeRequestPath() string {
 	return filepath.Join(s.Config.Data.Dir, ".upgrade-request")
@@ -26,11 +67,19 @@ func (s *Server) handleGetUpgrade(w http.ResponseWriter, r *http.Request) {
 	if raw, err := os.ReadFile(s.upgradeRequestPath()); err == nil {
 		requested = strings.TrimSpace(string(raw))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	response := map[string]any{
 		"current_version":   Version,
 		"pending":           requested != "",
 		"requested_version": requested,
-	})
+	}
+	if latest, err := fetchLatestUpgrade(r.Context()); err == nil {
+		response["latest_version"] = latest.Version
+		response["latest_image"] = latest.Image
+		response["latest_release_url"] = latest.ReleaseURL
+	} else {
+		response["latest_error"] = "暂时无法读取 GitHub Releases 最新版本"
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleRequestUpgrade(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,14 @@
 
 ## 2026-12-19
 
+### Changed
+
+- `compose.standalone.yaml` 默认使用 ACR 的 `latest` 镜像，仍可通过 `DOCOMPOSE_IMAGE` 覆盖。
+- 升级接口读取 GitHub Release 的 `latest.json`，管理端展示线上最新版本并自动填入目标版本输入框。
+- 生产目录迁移为 `/data/docompose`：`compose.yaml`、`.env`、`data/`、`stacks/`、`caddy/` 同目录，不再依赖 `/data/docompose-src`。
+
+## 2026-12-19
+
 ### Added
 
 - 系统设置新增升级入口：保留常规 Compose 升级命令，并提供 systemd 服务升级按钮；按钮要求管理员密码和 TOTP，提交后写入宿主机升级请求。

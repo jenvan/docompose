@@ -2,7 +2,7 @@ name: docompose-standalone
 
 services:
   docompose:
-    image: ghcr.io/jenvan/docompose:latest
+    image: ${DOCOMPOSE_IMAGE:-crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose:latest}
     container_name: docompose-standalone
     restart: unless-stopped
     environment:

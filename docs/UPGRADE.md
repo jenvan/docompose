@@ -5,10 +5,11 @@ Docompose 自升级采用**宿主机 Shell 脚本**，不维护 Go helper 镜像
 ## 适用前提
 
 - 生产部署使用 release 镜像，而不是本地源码 `build:`；
-- `compose.yaml` 的 `docompose` 服务使用：
+- 生产目录为 `/data/docompose`，其中包含 `compose.yaml`、`.env`、`data/`、`stacks/`、`caddy/`；
+- `compose.yaml` 由仓库根 `compose.release.yaml` 复制而来，`docompose` 服务使用：
 
 ```yaml
-image: ${DOCOMPOSE_IMAGE:-docompose-docompose}
+image: ${DOCOMPOSE_IMAGE:?set DOCOMPOSE_IMAGE}
 ```
 
 - 目标镜像位于允许的阿里云 ACR 仓库，并已完成宿主机 `docker login`；
@@ -40,7 +41,7 @@ sudo scripts/install-docompose-upgrade.sh
 
 ```text
 DOCOMPOSE_ROOT=/data/docompose
-DOCOMPOSE_SRC=/data/docompose-src
+DOCOMPOSE_SRC=/data/docompose
 DOCOMPOSE_IMAGE_REPO=crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose
 ```
 

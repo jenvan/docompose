@@ -1,7 +1,7 @@
 # /etc/default/docompose-upgrade
 # The values below are the defaults used by the host upgrade script.
 DOCOMPOSE_ROOT=/data/docompose
-DOCOMPOSE_SRC=/data/docompose-src
+DOCOMPOSE_SRC=/data/docompose
 DOCOMPOSE_IMAGE_REPO=crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose
 DOCOMPOSE_PORT=8080
 # Optional ACR login must exist in the host Docker config before upgrading.

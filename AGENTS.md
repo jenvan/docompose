@@ -24,7 +24,7 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 | `docs/ROADMAP.md` | 二期规划与明确暂不安排的能力 |
 | `docs/API.md` | REST API、Token 生命周期与 CI 部署约定 |
 | `docs/RELEASE.md` | GitHub Actions 构建、二进制/镜像产物与发布流程 |
-| `docs/UPGRADE.md` | 宿主机 Shell 升级、回滚与 systemd 请求方式 |
+| `docs/UPGRADE.md` | 宿主机 Shell 升级、回滚、systemd 请求与生产目录布局 |
 | `docs/STANDALONE.md` | 单 compose 文件零配置启动、随机管理员和自动密钥 |
 
 - 先读后改：不了解项目时先读 `AGENTS.md`、PRD、TAD 的相关部分，再改代码。
@@ -41,7 +41,8 @@ Docompose 是**单机 Compose 管理面板**：单个 Go 二进制 + 内嵌 SPA�
 ```text
 /
 ├── Dockerfile
-├── compose.yaml              # Docompose + Caddy 自身 Stack
+├── compose.yaml              # Docompose + Caddy 本地开发 Stack
+├── compose.release.yaml      # 生产发布镜像 Stack
 ├── .dockerignore
 ├── .env.example
 ├── .gitignore

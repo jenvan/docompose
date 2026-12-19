@@ -12,7 +12,7 @@ docker compose -f compose.standalone.yaml up
 `compose.standalone.yaml` 使用发布镜像：
 
 ```text
-ghcr.io/jenvan/docompose:latest
+crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose:latest
 ```
 
 数据目录默认是 compose 文件所在目录：

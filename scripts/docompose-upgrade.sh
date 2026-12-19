@@ -7,7 +7,7 @@ set -Eeuo pipefail
 umask 077
 
 ROOT="${DOCOMPOSE_ROOT:-/data/docompose}"
-SRC="${DOCOMPOSE_SRC:-/data/docompose-src}"
+SRC="${DOCOMPOSE_SRC:-/data/docompose}"
 IMAGE_REPO="${DOCOMPOSE_IMAGE_REPO:-crpi-mvl2ekt92j8iofou.cn-shenzhen.personal.cr.aliyuncs.com/jenvan/docompose}"
 IMAGE_REPO="${IMAGE_REPO%/}"
 STATE_DIR="${DOCOMPOSE_UPGRADE_DIR:-$ROOT/upgrade}"
@@ -32,7 +32,7 @@ Usage:
 
 Environment:
   DOCOMPOSE_ROOT=/data/docompose
-  DOCOMPOSE_SRC=/data/docompose-src
+  DOCOMPOSE_SRC=/data/docompose
   DOCOMPOSE_IMAGE_REPO=<trusted-registry>/<namespace>/docompose
   DOCOMPOSE_UPGRADE_DIR=$DOCOMPOSE_ROOT/upgrade
   DOCOMPOSE_REQUEST_FILE=$DOCOMPOSE_ROOT/data/.upgrade-request
