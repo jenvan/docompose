@@ -230,6 +230,7 @@ WebSocket → Docker SDK `ContainerExecCreate` + `ContainerExecAttach`，桥接�
 - 到期扫描由 `cert` 模块每小时执行；payload 含 `certificate_id`、`name`、`sans`、`not_after`、`days_remaining`、`threshold`、`covered_sites`；自动证书不进入该扫描。
 - Webhook headers/HMAC secret 加密存储（`APP_SECRET_KEY` 派生 AES-256-GCM）；API/UI 脱敏；不持久化发送记录。
 - `caddy.cert_failed` 从 Caddy 事件/结构化日志尽力检测；检测不到完整证书生命周期，二期补证书视图。
+- 自动化 Runner/Webhook：`hook_executors.params_schema` 定义参数；`hook_webhooks` 保存通用配置、参数值和 `override_params` 白名单；`REF_FILTER` 是 go-builder 参数，由脚本过滤并以 exit 78 记录 skipped；HTTP 只能覆盖白名单中的非敏感参数；执行记录在 `hook_webhook_runs`，执行日志 API `GET /api/v1/hook-runs`，UI 独立“执行日志”tab。
 
 ### 2.8 配置管理
 
