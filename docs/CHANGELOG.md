@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Fixed
+
+- Stack Compose 加载时先读取该 Stack 的 `.env`，避免 Docompose 进程环境中的 `APP_SECRET_KEY` 等同名变量泄漏到其他 Stack 的 Compose 插值。
+- puretun 容器需要显式 `command: ["serve"]` 和 `working_dir: /data`（ko 镜像不继承 Dockerfile 的 CMD/WORKDIR）；生产 Stack 的 HTTP 端口改为 `8081`，避开 Docompose 占用的 `8080`。
+
+## 2026-12-19
+
 ### Changed
 
 - 系统二级菜单新增“关于”，放在“设置”下方；软件升级、实例摘要和运行路径移入“关于”。

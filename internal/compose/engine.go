@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/compose-spec/compose-go/v2/cli"
+	"github.com/compose-spec/compose-go/v2/dotenv"
 	"github.com/docker/cli/cli/command"
 	cliflags "github.com/docker/cli/cli/flags"
 	"github.com/docker/compose/v5/pkg/api"
@@ -102,6 +104,21 @@ func (e *DockerEngine) load(ctx context.Context, spec Spec) (*api.ProjectLoadOpt
 		ConfigPaths: configPaths,
 		WorkingDir:  spec.Dir,
 		EnvFiles:    envFiles,
+	}
+	if len(envFiles) > 0 {
+		// Stack .env is the stack's source of truth. Preload it before
+		// compose-go imports the Docompose process environment, otherwise
+		// variables such as APP_SECRET_KEY from the panel container leak
+		// into unrelated stacks.
+		envMap, err := dotenv.GetEnvFromFile(map[string]string{}, envFiles)
+		if err != nil {
+			return nil, fmt.Errorf("read stack env: %w", err)
+		}
+		pairs := make([]string, 0, len(envMap))
+		for k, v := range envMap {
+			pairs = append(pairs, k+"="+v)
+		}
+		opts.ProjectOptionsFns = []cli.ProjectOptionsFn{cli.WithEnv(pairs)}
 	}
 	return opts, nil
 }
