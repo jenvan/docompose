@@ -11,6 +11,7 @@
 
 - `REF_FILTER` 从 Webhook 固定字段迁移为 Runner 参数，go-builder 在脚本内执行 glob 过滤并以 exit 78 记录 skipped；共享 go-builder 可通过不同 Webhook 参数使用不同过滤值。
 - 优化 Runner 参数与 Webhook 参数表单布局：Runner 参数改为两行三列，Webhook 的“允许 HTTP 覆盖”右对齐，勾选后参数值与请求 JSON 路径均分两列。
+- 优化 Webhook 列表操作区：URL 输入框与复制/重新生成图标按钮组合在同一边框内，启用和签名校验开关移到按钮后面。
 
 ### Fixed
 
