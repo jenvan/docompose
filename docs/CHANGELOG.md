@@ -11,6 +11,10 @@
 
 - `REF_FILTER` 从 Webhook 固定字段迁移为 Runner 参数，go-builder 在脚本内执行 glob 过滤并以 exit 78 记录 skipped；共享 go-builder 可通过不同 Webhook 参数使用不同过滤值。
 
+### Fixed
+
+- 修正“执行日志”tab 仍显示 Webhook 列表的问题；日志页现在只显示执行记录。
+
 ## 2026-12-19
 
 ### Fixed
