@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { api } from '../lib/api'
+import { api, formatDate } from '../lib/api'
 
 type UpgradeInfo = {
   current_version: string
@@ -213,7 +213,7 @@ onMounted(load)
           <h2 class="text-sm font-medium text-white">软件升级</h2>
           <p class="mt-2 text-xs leading-5 text-zinc-500">当前版本：<span class="font-mono text-zinc-300">{{ upgradeInfo?.current_version || info?.version || '—' }}</span>。升级会停止旧容器，管理页面短暂不可用。</p>
           <p class="mt-1 text-xs leading-5 text-zinc-500">线上最新：<span v-if="upgradeInfo?.latest_version" class="font-mono text-emerald-300">{{ upgradeInfo.latest_version }}</span><span v-else class="text-zinc-500">{{ upgradeInfo?.latest_error || '读取中...' }}</span><span v-if="upgradeInfo?.latest_image_digest" class="ml-2 font-mono text-[10px] text-zinc-600">{{ upgradeInfo.latest_image_digest.slice(0, 19) }}…</span></p>
-          <p v-if="upgradeInfo?.last" class="mt-1 text-[10px] leading-5 text-zinc-500">最近升级：<span class="font-mono text-zinc-300">{{ upgradeInfo.last.status || '—' }}</span><span v-if="upgradeInfo.last.step"> · {{ upgradeInfo.last.step }}</span><span v-if="upgradeInfo.last.finished_at"> · {{ upgradeInfo.last.finished_at }}</span><span v-if="upgradeInfo.last.error" class="text-red-300"> · {{ upgradeInfo.last.error }}</span></p>
+          <p v-if="upgradeInfo?.last" class="mt-1 text-[10px] leading-5 text-zinc-500">最近升级：<span class="font-mono text-zinc-300">{{ upgradeInfo.last.status || '—' }}</span><span v-if="upgradeInfo.last.step"> · {{ upgradeInfo.last.step }}</span><span v-if="upgradeInfo.last.finished_at"> · {{ formatDate(upgradeInfo.last.finished_at) }}</span><span v-if="upgradeInfo.last.error" class="text-red-300"> · {{ upgradeInfo.last.error }}</span></p>
         </div>
         <span class="chip">宿主机升级</span>
       </div>

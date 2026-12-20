@@ -31,12 +31,10 @@ func tokenHash(v string) string { sum := sha256.Sum256([]byte(v)); return hex.En
 
 type hookParam struct {
 	Key         string   `json:"key"`
-	Source      string   `json:"source"`
 	Type        string   `json:"type"`
 	Required    bool     `json:"required"`
 	Default     string   `json:"default"`
 	Values      []string `json:"values"`
-	From        string   `json:"from"`
 	Description string   `json:"description"`
 }
 
@@ -52,7 +50,7 @@ func executorView(e store.HookExecutor) hookExecutorView {
 	}
 	if len(params) == 0 && strings.TrimSpace(e.RequiredParams) != "" {
 		for _, k := range splitCSV(e.RequiredParams) {
-			params = append(params, hookParam{Key: k, Source: "config", Type: "string", Required: true})
+			params = append(params, hookParam{Key: k, Type: "string", Required: true})
 		}
 	}
 	return hookExecutorView{HookExecutor: e, Params: params}
@@ -167,7 +165,7 @@ type hookWebhookView struct {
 	Name            string            `json:"name"`
 	StackID         int64             `json:"stack_id"`
 	ExecutorID      int64             `json:"executor_id"`
-	OverrideParams  []string          `json:"override_params"`
+	OverrideParams  map[string]string `json:"override_params"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
 	VerifySignature bool              `json:"verify_signature"`
@@ -188,7 +186,7 @@ func (s *Server) webhookView(w *store.HookWebhook, revealSecret bool) hookWebhoo
 	if services == nil {
 		services = []string{}
 	}
-	overrides := []string{}
+	overrides := map[string]string{}
 	_ = json.Unmarshal([]byte(w.OverrideParams), &overrides)
 	v := hookWebhookView{ID: w.ID, Name: w.Name, StackID: w.StackID, ExecutorID: w.ExecutorID, OverrideParams: overrides, RestartServices: services, Params: params, VerifySignature: w.VerifySignature, Enabled: w.Enabled}
 	if token != "" {
@@ -219,7 +217,7 @@ type hookWebhookInput struct {
 	Name            string            `json:"name"`
 	StackID         int64             `json:"stack_id"`
 	ExecutorID      int64             `json:"executor_id"`
-	OverrideParams  []string          `json:"override_params"`
+	OverrideParams  map[string]string `json:"override_params"`
 	RestartServices []string          `json:"restart_services"`
 	Params          map[string]string `json:"params"`
 	VerifySignature *bool             `json:"verify_signature"`
@@ -467,9 +465,9 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "runner_unavailable", "runner unavailable")
 		return
 	}
-	overrideKeys := []string{}
-	_ = json.Unmarshal([]byte(wb.OverrideParams), &overrideKeys)
-	reqParams, err := extractOverrideParams(exec, payloadBody, overrideKeys)
+	overridePaths := map[string]string{}
+	_ = json.Unmarshal([]byte(wb.OverrideParams), &overridePaths)
+	reqParams, err := extractOverrideParams(payloadBody, overridePaths)
 	if err != nil {
 		s.failHookRun(wb, branch, commit, err.Error())
 		writeError(w, http.StatusBadRequest, "invalid_payload", err.Error())
@@ -666,7 +664,7 @@ func executorSchema(e *store.HookExecutor) []hookParam {
 	}
 	if len(params) == 0 && strings.TrimSpace(e.RequiredParams) != "" {
 		for _, k := range splitCSV(e.RequiredParams) {
-			params = append(params, hookParam{Key: k, Source: "config", Type: "string", Required: true})
+			params = append(params, hookParam{Key: k, Type: "string", Required: true})
 		}
 	}
 	return params
@@ -688,17 +686,20 @@ func validateConfigParams(e *store.HookExecutor, params map[string]string) error
 	return nil
 }
 
-func (s *Server) validateOverrideParams(exec *store.HookExecutor, keys []string) error {
+func (s *Server) validateOverrideParams(exec *store.HookExecutor, overrides map[string]string) error {
 	known := map[string]bool{}
 	for _, p := range executorSchema(exec) {
 		known[p.Key] = true
 	}
-	for _, key := range keys {
+	for key, path := range overrides {
 		if !known[key] {
 			return fmt.Errorf("override parameter %q is not defined by runner", key)
 		}
 		if sensitiveParam(key) {
 			return fmt.Errorf("parameter %q cannot be overridden by request", key)
+		}
+		if strings.TrimSpace(path) == "" {
+			return fmt.Errorf("override parameter %q needs an HTTP JSON path", key)
 		}
 	}
 	return nil
@@ -714,26 +715,21 @@ func sensitiveParam(key string) bool {
 	return false
 }
 
-func extractOverrideParams(exec *store.HookExecutor, body []byte, allowed []string) (map[string]string, error) {
-	if len(allowed) == 0 {
+func extractOverrideParams(body []byte, overrides map[string]string) (map[string]string, error) {
+	if len(overrides) == 0 {
 		return map[string]string{}, nil
 	}
 	var payload map[string]any
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("invalid JSON payload")
 	}
-	schema := map[string]hookParam{}
-	for _, p := range executorSchema(exec) {
-		schema[p.Key] = p
-	}
 	out := map[string]string{}
-	for _, key := range allowed {
-		p, ok := schema[key]
-		if !ok || sensitiveParam(key) {
+	for key, path := range overrides {
+		if sensitiveParam(key) {
 			continue
 		}
-		path := p.From
-		if strings.TrimSpace(path) == "" {
+		path = strings.TrimSpace(path)
+		if path == "" {
 			path = key
 		}
 		if v, ok := jsonPath(payload, path); ok {

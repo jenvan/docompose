@@ -415,9 +415,8 @@ func TestHookAcceptsJSONAndFormPayloads(t *testing.T) {
 }
 
 func TestExtractOverrideParams(t *testing.T) {
-	e := &store.HookExecutor{ParamsSchema: `[{"key":"TAG","type":"string","from":""},{"key":"BRANCH","type":"string","from":"ref"},{"key":"GIT_SSH_KEY_B64","type":"string"}]`}
 	body := []byte(`{"TAG":"latest","ref":"main","GIT_SSH_KEY_B64":"secret"}`)
-	out, err := extractOverrideParams(e, body, []string{"TAG", "BRANCH", "GIT_SSH_KEY_B64", "UNKNOWN"})
+	out, err := extractOverrideParams(body, map[string]string{"TAG": "TAG", "BRANCH": "ref", "GIT_SSH_KEY_B64": "GIT_SSH_KEY_B64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,8 +425,5 @@ func TestExtractOverrideParams(t *testing.T) {
 	}
 	if _, ok := out["GIT_SSH_KEY_B64"]; ok {
 		t.Fatal("sensitive parameter must not be overridable")
-	}
-	if _, ok := out["UNKNOWN"]; ok {
-		t.Fatal("unknown parameter must not be overridable")
 	}
 }
