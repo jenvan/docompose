@@ -246,13 +246,18 @@ onMounted(load)
           <label class="block"><span class="label">超时（秒）</span><input v-model.number="runnerForm.timeout_seconds" type="number" min="10" max="3600" class="input font-mono" /></label>
           <div class="lg:col-span-2">
             <div class="flex items-center justify-between"><span class="label">参数定义</span><button type="button" class="text-xs text-accent" @click="addParam">+ 添加参数</button></div>
-            <div v-for="(p, i) in runnerForm.params" :key="i" class="mt-2 grid gap-2 rounded-lg border border-edge p-2 sm:grid-cols-2 lg:grid-cols-4">
-              <input v-model="p.key" class="input !py-1.5 font-mono text-xs" placeholder="KEY" />
-              <select v-model="p.type" class="input !py-1.5 text-xs"><option value="string">string</option><option value="number">number</option><option value="bool">bool</option><option value="enum">enum</option></select>
-              <div class="flex items-center justify-end gap-2"><label class="flex items-center gap-1 text-[10px] text-zinc-400"><input v-model="p.required" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 必填</label><button type="button" class="btn-ghost !px-2 !py-1 text-xs" @click="runnerForm.params.splice(i, 1)">移除</button></div>
-              <input v-model="p.default" class="input !py-1.5 font-mono text-xs" placeholder="默认值（可空）" />
-              <input v-if="p.type === 'enum'" v-model="p.values" class="input !py-1.5 font-mono text-xs" placeholder="枚举值，逗号分隔" />
-              <input v-model="p.description" class="input !py-1.5 text-xs" placeholder="说明" />
+            <div v-for="(p, i) in runnerForm.params" :key="i" class="mt-2 rounded-lg border border-edge p-2">
+              <div class="grid gap-2 sm:grid-cols-3">
+                <input v-model="p.key" class="input !py-1.5 font-mono text-xs" placeholder="KEY" />
+                <select v-model="p.type" class="input !py-1.5 text-xs"><option value="string">string</option><option value="number">number</option><option value="bool">bool</option><option value="enum">enum</option></select>
+                <input v-if="p.type === 'enum'" v-model="p.values" class="input !py-1.5 font-mono text-xs" placeholder="枚举值，逗号分隔" />
+                <div v-else />
+              </div>
+              <div class="mt-2 grid gap-2 sm:grid-cols-3">
+                <input v-model="p.description" class="input !py-1.5 text-xs" placeholder="说明" />
+                <input v-model="p.default" class="input !py-1.5 font-mono text-xs" placeholder="默认值（可空）" />
+                <div class="flex items-center justify-end gap-2"><label class="flex items-center gap-1 text-[10px] text-zinc-400"><input v-model="p.required" type="checkbox" class="h-3.5 w-3.5 rounded border-edge bg-ink" /> 必填</label><button type="button" class="btn-ghost !px-2 !py-1 text-xs" @click="runnerForm.params.splice(i, 1)">移除</button></div>
+              </div>
             </div>
             <p class="mt-2 text-[10px] text-zinc-500">Runner 定义需要的参数；Webhook 设置参数值，并可勾选“允许 HTTP 覆盖”后填写请求 JSON 路径。</p>
           </div>
@@ -286,8 +291,15 @@ onMounted(load)
             <div v-if="servicesOpen" class="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-auto rounded-lg border border-edge bg-ink p-2 shadow-xl"><template v-for="g in webhookGroups" :key="g.stack_id"><p class="mt-1 px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-600">{{ g.stack_name }}</p><label v-for="s in g.services" :key="s" class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/5"><input type="checkbox" :checked="webhookForm.stack_id === g.stack_id && webhookForm.restart_services.includes(s)" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="toggleWebhookService(g.stack_id, s)" /> {{ s }}</label></template><button type="button" class="mt-1 w-full rounded px-2 py-1 text-left text-[10px] text-zinc-500 hover:bg-white/5" @click="webhookForm.restart_services = []">清空选择</button><p v-if="!webhookGroups.length" class="px-2 py-1 text-xs text-zinc-500">暂无可选 service</p></div>
           </div>
           <div v-for="p in configKeys" :key="p.key" class="rounded-lg border border-edge p-2 lg:col-span-2">
-            <div class="flex flex-wrap items-center gap-2"><span class="label !m-0">{{ p.key }}<span v-if="p.description" class="ml-2 text-[10px] normal-case tracking-normal text-zinc-500">{{ p.description }}</span></span><label v-if="canOverride(p.key)" class="flex items-center gap-1 text-[10px] text-zinc-400"><input type="checkbox" :checked="p.key in webhookForm.override_params" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="toggleOverride(p.key, $event)" /> 允许 HTTP 覆盖</label><span v-else class="text-[10px] text-zinc-600">敏感参数不可覆盖</span><input v-if="p.key in webhookForm.override_params" v-model="webhookForm.override_params[p.key]" class="input !w-64 !py-1 font-mono text-[10px]" placeholder="HTTP JSON 路径，如 ref" /></div>
-            <input v-model="webhookForm.params[p.key]" class="input mt-2 font-mono text-xs" :required="p.required" :placeholder="p.default" />
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0"><span class="label !m-0">{{ p.key }}</span><p v-if="p.description" class="mt-1 text-[10px] normal-case tracking-normal text-zinc-500">{{ p.description }}</p></div>
+              <label v-if="canOverride(p.key)" class="ml-auto flex shrink-0 items-center gap-1 text-[10px] text-zinc-400"><input type="checkbox" :checked="p.key in webhookForm.override_params" class="h-3.5 w-3.5 rounded border-edge bg-ink" @change="toggleOverride(p.key, $event)" /> 允许 HTTP 覆盖</label>
+              <span v-else class="ml-auto shrink-0 text-[10px] text-zinc-600">敏感参数不可覆盖</span>
+            </div>
+            <div class="mt-2 grid gap-2" :class="{ 'sm:grid-cols-2': p.key in webhookForm.override_params }">
+              <input v-model="webhookForm.params[p.key]" class="input font-mono text-xs" :required="p.required" :placeholder="p.default" />
+              <input v-if="p.key in webhookForm.override_params" v-model="webhookForm.override_params[p.key]" aria-label="HTTP JSON 路径" class="input font-mono text-xs" placeholder="请求 JSON 路径，如 ref" />
+            </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-4 lg:col-span-2"><div class="flex flex-wrap items-center gap-4"><label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="webhookForm.verify_signature" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 校验 HMAC 签名（推荐）</label><label class="flex items-center gap-2 text-sm text-zinc-300"><input v-model="webhookForm.enabled" type="checkbox" class="h-4 w-4 rounded border-edge bg-ink" /> 启用 Webhook</label></div><button class="btn-primary !px-3 !py-1.5 text-xs" :disabled="saving">{{ saving ? '保存中...' : '保存 Webhook' }}</button></div>
         </form>
